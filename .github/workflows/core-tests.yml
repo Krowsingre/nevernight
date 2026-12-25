@@ -25,6 +25,10 @@ jobs:
         run: swift test --package-path Packages/EverlightCore
       - name: Placeholder content pack passes the content check
         run: swift run --package-path Packages/EverlightCore everlight-content validate --placeholder
+      - name: Template sheets build back into a valid pack
+        run: |
+          swift run --package-path Packages/EverlightCore everlight-content template "$RUNNER_TEMP/sheets"
+          swift run --package-path Packages/EverlightCore everlight-content build "$RUNNER_TEMP/sheets" "$RUNNER_TEMP/pack.json"
       - name: Release check refuses the placeholder pack
         run: |
           if swift run --package-path Packages/EverlightCore everlight-content validate --placeholder --release > release-check.txt; then

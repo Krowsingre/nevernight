@@ -1,8 +1,3 @@
 # Placeholder content
 
-Generated placeholder content for development is added in Phase 1. Every
-placeholder string is marked "PLACEHOLDER", so the Production guard
-(`Tools/ci/production_guard.py`) refuses to ship it.
-
-The author's real content never goes in this repository. It lives in the private
-`Krowsingre/nevernight-archive` repository (DECISIONS O3).
+Development builds use the placeholder pack built into EverlightCore (`PlaceholderContent.swift`). Every text in it says PLACEHOLDER, so the release checks refuse it. To get it as editable sheets, run `swift run --package-path Packages/EverlightCore everlight-content template <folder>`.

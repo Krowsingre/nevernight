@@ -3,6 +3,9 @@
 //   everlight-content placeholder            prints the placeholder pack as JSON
 //   everlight-content validate <pack.json>   checks a pack; --release also refuses placeholders
 //   everlight-content validate --placeholder checks the built-in placeholder pack
+//   everlight-content build <sheets dir> <pack.json> [--release]
+//                                            builds a pack from the author's CSV sheets and checks it
+//   everlight-content template <dir>         writes the placeholder pack as CSV sheets, as a template
 //
 // Output names IDs and counts only, never content text, so it is safe in
 // public build logs (DECISIONS O3).
@@ -45,6 +48,35 @@ case "validate":
     guard let path = arguments.dropFirst().first(where: { !$0.hasPrefix("--") }) else { fail("usage: validate <pack.json> [--release]") }
     guard let data = FileManager.default.contents(atPath: path) else { fail("cannot read \(path)") }
     do { report(try ContentPack.decode(data), release: release) } catch { fail("cannot decode \(path): \(error)") }
+case "build":
+    let paths = arguments.dropFirst().filter { !$0.hasPrefix("--") }
+    guard paths.count == 2 else { fail("usage: build <sheets dir> <pack.json> [--release]") }
+    let directory = URL(fileURLWithPath: paths[paths.startIndex])
+    var sheets: [String: String] = [:]
+    for name in ContentSource.sheetNames {
+        let url = directory.appendingPathComponent("\(name).csv")
+        if let data = FileManager.default.contents(atPath: url.path) { sheets[name] = String(decoding: data, as: UTF8.self) }
+    }
+    let pack: ContentPack
+    do { pack = try ContentSource.build(sheets: sheets) } catch {
+        print(String(describing: error).split(separator: "\n").map { "ERROR: \($0)" }.joined(separator: "\n"))
+        fail("Content build failed")
+    }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    guard let data = try? encoder.encode(pack),
+          FileManager.default.createFile(atPath: paths[paths.startIndex + 1], contents: data) else {
+        fail("could not write \(paths[paths.startIndex + 1])")
+    }
+    report(pack, release: arguments.contains("--release"))
+case "template":
+    guard let path = arguments.dropFirst().first else { fail("usage: template <dir>") }
+    let directory = URL(fileURLWithPath: path)
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    for (name, text) in ContentSource.sheets(for: PlaceholderContent.make()) {
+        FileManager.default.createFile(atPath: directory.appendingPathComponent("\(name).csv").path, contents: Data(text.utf8))
+    }
+    print("Wrote \(ContentSource.sheetNames.count) sheets to \(path)")
 default:
-    fail("usage: everlight-content placeholder | validate <pack.json> [--release] | validate --placeholder")
+    fail("usage: everlight-content placeholder | validate <pack.json> [--release] | validate --placeholder | build <dir> <pack.json> [--release] | template <dir>")
 }

@@ -1,6 +1,8 @@
 # Production configuration build with the Production guard (plan §2.4, §2.6, RG-16).
-# In Phase 0 it builds the Production configuration for the simulator and runs
-# the guard; signing and App Store upload are added in Phase 7, after approval.
+# It fetches the author's content from the private archive (DECISIONS O3),
+# builds and strictly checks the content pack, builds the Production
+# configuration for the simulator and runs the guard. Signing and App Store
+# upload are added only after the owner approves a release.
 name: release
 
 on:
@@ -27,6 +29,23 @@ jobs:
           curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Fetch and build the author's content (IDs and counts only in the log)
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          if [ -z "$ARCHIVE_TOKEN" ]; then
+            echo "ERROR: the ARCHIVE_TOKEN secret is not set; a release needs the author's content"
+            exit 1
+          fi
+          git clone -q --depth 1 "https://x-access-token:${ARCHIVE_TOKEN}@github.com/Krowsingre/nevernight-archive.git" "$RUNNER_TEMP/archive"
+          swift run --package-path Packages/EverlightCore -c release everlight-content build \
+            "$RUNNER_TEMP/archive/content" App/Everlight/Resources/content-pack.json --release
+          if [ -d "$RUNNER_TEMP/archive/art" ]; then
+            mkdir -p App/Everlight/Resources/Art
+            cp -R "$RUNNER_TEMP/archive/art/." App/Everlight/Resources/Art/
+            echo "Copied $(find App/Everlight/Resources/Art -type f | wc -l | tr -d ' ') art files"
+          fi
+          rm -rf "$RUNNER_TEMP/archive"
       - name: Generate project
         run: xcodegen generate
       - name: Build Production configuration
