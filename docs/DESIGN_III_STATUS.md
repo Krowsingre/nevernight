@@ -1,6 +1,6 @@
 # Design III integration status
 
-Branch `design-iii`, based on `phase-0`. Not merged into `main`; it is for review. This maps the integration requirements to the code and says how each was checked.
+Branch `design-iii`, based on `phase-0`. Not merged into `main`; it is for review. See also `AUDIT_4_RESPONSE.md` for the fixes made after the Design III audit. This maps the integration requirements to the code and says how each was checked.
 
 How each item was checked:
 - **CI:** an automated test or a CI screenshot, on the iPhone SE (3rd generation) and iPad mini (A17 Pro) simulators.
@@ -28,7 +28,7 @@ How each item was checked:
 | iPhone and iPad layouts | CI screenshots of every main screen at both sizes |
 | Portrait and landscape | iPad landscape screenshots. The iPhone is portrait only (project setting) |
 | Dynamic Type | Screenshots at accessibility XL. Two-column layouts become one column at accessibility sizes |
-| VoiceOver | Apple's automated accessibility audit runs on each main screen; its findings are in the CI log. **Not yet checked by a person with VoiceOver on a device** |
+| VoiceOver | Apple's automated accessibility audit runs on each main screen and the editor. It fails on any finding that isn't covered by a justification written in the test. **Not yet checked by a person with VoiceOver on a device** |
 | 44-point targets | Test passes for every button the app draws. System bar items are skipped, because UIKit gives them 44-point touch areas |
 | Long prompts and long entries | Screenshots, using Debug-only long sample text |
 | Software keyboard | Screenshots with the keyboard showing. Editor actions stay on the page |

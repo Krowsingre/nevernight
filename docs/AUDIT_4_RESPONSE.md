@@ -1,0 +1,35 @@
+# Response to the Design III repository audit
+
+This responds to the audit of commit `70dfb55` (`docs/audits/2026-12-25-design-iii-audit.md`), branch `design-iii`. The branch stays a review branch and is not merged.
+
+How each item is checked:
+- **Test:** a permanent automated test that runs in CI.
+- **Code:** read in the code only.
+
+## Findings
+
+| ID | Finding | What changed | Checked |
+| --- | --- | --- | --- |
+| NN-01 | Finishing could remove the recovery draft before the journal was saved | Every action writes the journal first and adopts the change only on success. Drafts are removed after the entry is on disk, and a leftover draft is removed at the next launch. Actions return success or failure. No message claims a draft exists unless one was written | Tests: storage fills while finishing; termination between saving and draft removal |
+| NN-02 | The editor closed when a save failed | The editor stays open with the writing in memory. It offers Try again and Copy text, and says whether a draft is saved. Save & close stays open if the draft can't be written | Code; the model failure tests cover what the editor relies on |
+| NN-03 | An unreadable journal was treated as empty | Load reports none, loaded, unavailable, corrupted or unsupported. In any problem state the app shows recovery, keeps a copy of the damaged file, offers the backup kept before each save, writes nothing and offers no new journey | Tests: damaged journal; journal from a newer version |
+| NN-04 | Edits took the shown revision as their parent | The base revision is captured when editing begins and kept in the draft. A revision's parent is that base only. Editing during a conflict leaves the conflict for the player. Finishing a day that another device finished keeps both versions | Tests: remote revision arrives while editing; editing during a conflict |
+| NN-05 | Missing writing used a global counter | Tracked per revision, as distinct launches whose full fetch finished with it absent. Cleared when the revision arrives and when the iCloud account changes | Test: new missing revision after 100 earlier syncs |
+| NN-06 | Unreadable writing could be misclassified | Damaged downloads are recorded per entry and persisted. The entry shows "couldn't be opened" even if an older version is readable, and clears when a readable copy arrives. Settings offers downloading the journal again | Test: unreadable becomes readable on retry |
+| NN-07 | "Up to date" could follow a failure | Status is one of: off, checking, up to date, saved on this device (with the upload count), syncing, waiting for iCloud, recovering, needs attention, paused, or signed out | Code |
+| NN-08 | A server copy was accepted without checking | Accepted only if its hash matches the local copy's; otherwise it's an integrity problem and is not marked uploaded | Test: the comparison rule |
+| NN-09 | Downloads were acknowledged before storage | Received records are validated and saved to the journal before they are confirmed. If saving fails, sync downloads everything again next launch and never saves its position meanwhile | Test: downloaded records that can't be saved aren't accepted |
+| NN-10 | Accounts and journeys incomplete | The journal belongs to the first iCloud account it synced with. Sync pauses for any other account and resumes if that one returns, with sync state and upload records kept per account. Welcome checks iCloud for an existing journey first, with a 15-second offline fallback. The model follows the active journey if sync changes it. Other journeys are kept and listed in Settings | Tests: account changed and restored; two devices begin journeys; active journey changes during sync |
+| NN-11 | Search missed drafts | Search covers drafts, every version, the card, the day number and its type | Test: draft search |
+| NN-12 | No permanent home for the restoration entry | Its reader has history, conflicts, drafts and editing. It's reachable from Restoration before and after the ending, and from the Journal and its search | Test: restoration readable and editable after the ending |
+| NN-13 | Progress wording contradicted the replay rule | The streak explanation comes from the rules in force | Code |
+| NN-14 | Accessibility findings didn't fail the test | Any finding fails unless justified. Three justifications are written into the test: contrast under the translucent system bars, the intentional two-line journal previews, and the system search placeholder. Every finding is kept in the CI log | The test itself |
+| NN-15 | The Today hero needed refinement | The hero is sized by its text, so nothing is clipped. A scrim keeps text readable over the moon. Status and streak share one line, and the page title is inline | CI screenshots |
+| NN-16 | Landscape and target coverage were limited | iPad landscape screenshots of all four destinations; target checks for the editor, Progress and the rewind sheet | Tests |
+
+## Still open
+
+- **Choosing a different active journey.** Explicit selection with `AccountEvent` records (RG-9) is not built yet. Other journeys are kept and listed.
+- **Two real devices and a live iCloud container.** The sync changes are tested through the model and through pure rules. CloudKit behaviour itself needs devices and the staging container.
+- **VoiceOver with a person, and Apple Pencil.** These need devices.
+- **The journal is still one file rewritten on each save.** Saving is now safe, but a year of handwriting could make it large. That's a performance item for Phase 7.
