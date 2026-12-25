@@ -1,6 +1,6 @@
 # The Chronicles of Everlight: Implementation Plan
 
-Status: **revision 2**, December 24, 2026. It addresses every finding of the audit of commit `d5136ab` (`docs/audits/2026-12-24-audit-1.md`). No code has been written, and nothing in this revision is approved for implementation until it has been reviewed.
+Status: **revision 3**, December 24, 2026. Revision 2 addressed every finding of the audit of commit `d5136ab` (`docs/audits/2026-12-24-audit-1.md`). Revision 3 makes the targeted amendments asked for by the audit of commit `5ed7ac8` (`docs/audits/2026-12-24-audit-2.md`); see §10. No code has been written, and nothing in this revision is approved for implementation until it has been reviewed.
 
 ## Documents
 
@@ -57,7 +57,7 @@ Entries are stored as ordered typed and drawn blocks (STATE_MODEL.md §5.1). The
 
 ## 2. Building without a Mac (Phase 0)
 
-The developer works on Windows only, with a paid Apple Developer membership. Everything below can be done from Windows, using the Apple Developer website, App Store Connect, the CloudKit Console and GitHub.
+The developer works on Windows only, with a paid Apple Developer membership. **No Mac is used at any step (O1).** Everything below is done either in GitHub Actions (on GitHub's macOS and Linux runners) or on the web: the Apple Developer website, App Store Connect and the CloudKit Console.
 
 ### 2.1 Apple configuration
 
@@ -65,9 +65,9 @@ The developer works on Windows only, with a paid Apple Developer membership. Eve
 | --- | --- |
 | Team | the developer's Apple Developer team ID, as a CI variable |
 | Bundle identifier | `com.krowsingre.everlight` (T2) |
-| iCloud container | `iCloud.com.krowsingre.everlight` (T2) |
+| iCloud containers | release: `iCloud.com.krowsingre.everlight`; staging: `iCloud.com.krowsingre.everlight.staging` (T2, §2.5). Both are attached to the App ID. |
 | Capabilities | iCloud (CloudKit), Push Notifications (`CKSyncEngine` uses silent pushes), Background Modes: remote notifications |
-| Entitlements | `Everlight.entitlements`, generated from `project.yml`, with the container and the `aps-environment` value |
+| Entitlements | generated from `project.yml` per build configuration (§2.6). Each names its own container and the matching `aps-environment` value. |
 | App Store Connect record | created on the web, needed for TestFlight |
 
 ### 2.2 Signing (T4)
@@ -86,17 +86,36 @@ The Xcode version is pinned in the workflow with `xcode-select` on the runner im
 | --- | --- | --- | --- |
 | `core-tests` | every push and PR touching `Packages/` | Linux | `swift test` for EverlightCore |
 | `content-validate` | any change to `Content/` or the validator | Linux | runs the content validator on every pack |
-| `app-build` | PRs and pushes to `main` | macOS | generates the project, builds for iPhone and iPad simulators, runs app and UI tests; no signing |
-| `testflight` | manual run, or a `release/*` tag | macOS | signed archive, upload to TestFlight, then checks the upload was accepted with the App Store Connect API |
+| `app-build` | PRs and pushes to `main` | macOS | generates the project, builds the Debug configuration for iPhone and iPad simulators, runs app and UI tests; no signing |
+| `cloudkit-schema` | manual run, or changes to `CloudKit/schema/` | macOS | imports the candidate schema file into a container's **development** environment with `xcrun cktool import-schema`, using a CloudKit management token stored as a secret; then exports it and checks the round trip |
+| `testflight` | manual run, or a `beta/*` tag | macOS | signed **Internal Beta** archive, upload to TestFlight, then checks the upload was accepted with the App Store Connect API |
+| `release` | a `release/*` tag, after approval | macOS | signed **Production** archive; fails if any test policy or placeholder content is present (§2.6) |
 
 Signing and TestFlight never run on ordinary changes.
 
-### 2.5 CloudKit environments
+### 2.5 CloudKit environments (T8)
 
-- **Development** is used in Phases 0 to 4. The schema is created there by the first debug builds.
-- **Production** is deployed only after the schema review at the end of Phase 3, from the CloudKit Console. A production schema can only grow, so record types are frozen in Phase 1 (SYNC_SPEC.md §2).
+Apple distributes TestFlight builds against a container's **production** environment, never its development environment. So testing uses a separate staging container:
 
-**Fallback for interactive work:** a rented cloud Mac, only for anything that truly needs Xcode's interface.
+| Environment | Used by | Purpose |
+| --- | --- | --- |
+| Local fake sync | the engine and app tests in CI | rules, conflicts, interruption and recovery, with simulated devices and no network |
+| Staging container, development environment | the `cloudkit-schema` workflow | the place candidate schemas are imported and checked |
+| Staging container, production environment | TestFlight builds (Internal Beta configuration) | real sync between the developer's devices. Beta data never touches the release container. The schema is deployed here from the CloudKit Console (web) when a candidate is ready to test on devices |
+| Release container, development environment | the `cloudkit-schema` workflow, at release time | final import of the approved schema |
+| Release container, production environment | the Production configuration only | real players' journals. The schema is deployed here once, at release approval, from the CloudKit Console |
+
+**The staging container's production schema can only grow too.** It holds test data only, so if it accumulates unwanted fields, a new staging container (`….staging2`) can replace it without affecting players.
+
+### 2.6 Build configurations (T7)
+
+| Configuration | Container | Test policies | Placeholder content | Used for |
+| --- | --- | --- | --- | --- |
+| Debug | staging (development-signed) | allowed, listed in Diagnostics | allowed | simulator CI builds |
+| Internal Beta | staging | allowed, listed in Diagnostics, with a "Beta" badge in the app | allowed | TestFlight internal testing |
+| Production | release | **prohibited** | **prohibited** | App Store releases |
+
+The Production guard is a build step and a test. It fails the `release` workflow if any `TestPolicy` remains in the pinned `RulesConfig`, or if any content string is marked "PLACEHOLDER".
 
 ---
 
@@ -113,10 +132,13 @@ nevernight/
     Everlight/                SwiftUI app: screens, local store, sync, logging, diagnostics
     EverlightTests/
     EverlightUITests/
+  CloudKit/
+    schema/                   candidate CloudKit schema files (.ckdb), versioned
   Content/
     schema/                   JSON schema for content packs
     placeholder/              generated placeholder pack for development
-    archive/                  every published content revision (append-only)
+                              (the author's real content and its append-only revision
+                              archive live only in the private Krowsingre/nevernight-archive, O3)
   Tools/
     content-validator/        Swift command-line tool, uses EverlightCore
   .github/workflows/
@@ -148,7 +170,7 @@ A content pack is data: JSON plus images, with stable item IDs and revisions (ST
 | Daily prompts | according to D1 |
 | Events | 26 |
 | Leads | 12, in a fixed order, each with a piece of history and a picture piece |
-| Lead cards | 15 shared |
+| Lead cards | 15 shared; the playthrough's seeded permutation assigns position *k* to lead *k*, leaving 3 unused (STATE_MODEL §5.3) |
 | Holidays | 2 |
 | Restoration | the picture in 12 pieces; the restoration entry prompt (A2) |
 | Endings | the true ending, the special addition, and non-canon A, B and C (A6) |
@@ -201,7 +223,7 @@ Run on every launch, logged, and shown on the Diagnostics screen:
 - content pack ID and version, plus the validator result
 - local store open result
 - iCloud account status; `CKSyncEngine` state; pending upload count; last sync time and result. Unknown is shown as "unknown", never as success
-- time zone, real day index, game day, accepted and superseded rewinds, and the rewind offset
+- time zone, real day index, game day, canonical and merged rewinds, and the rewind offset
 - the active `RulesConfig`, and **a list of the test policies still in effect**
 - derived-state consistency checks (STATE_MODEL.md §6.5)
 
@@ -335,16 +357,18 @@ On the developer's iPhone and an iPad:
 
 | Phase | Delivers | Done when | Needs decisions |
 | --- | --- | --- | --- |
-| **0. Foundation** | XcodeGen project, four workflows, signing, TestFlight upload, iCloud container, an empty app with logging and diagnostics | the empty app installs on the developer's iPhone from TestFlight and its diagnostics show correct values | T1, T2, T4 |
-| **1. Rules skeleton** | EverlightCore: calendar, time, events, total order, derivation, day dimensions, rewind arithmetic, ending function, journal identity and revision contracts, content schema, validator, placeholder pack, test clocks, `RulesConfig` with test policies; screen shells; CloudKit record types frozen | every Phase 1 test in PHASE_0_1_CHECKLIST.md passes on Linux and macOS | none (test policies used) |
+| **0. Foundation** | XcodeGen project, the workflows in §2.4, the three build configurations (§2.6), signing, TestFlight upload, release and staging iCloud containers, an empty app with logging and diagnostics | the empty Internal Beta app installs on the developer's iPhone from TestFlight, and its diagnostics show correct values, including the build configuration and container | T1, T2, T4, T7, T8 |
+| **1. Rules skeleton** | EverlightCore: calendar, time, events, total order, derivation, day dimensions, rewind arithmetic, ending function, journal identity and revision contracts, content schema, validator, placeholder pack, test clocks, `RulesConfig` with test policies; screen shells; **candidate** CloudKit schema with stable identity contracts (not frozen) | every Phase 1 test in PHASE_0_1_CHECKLIST.md passes on Linux and macOS | none (test policies used) |
 | **2. Journal** | local entry editor with typing and handwriting, drafts, revisions, previous versions, card snapshots | writing survives termination and reopening, and revisions are never lost | D15, D16, D17, T5 |
-| **3. Sync** | `CKSyncEngine`, status badges, account handling, conflicts and two-version UI | two devices converge with no lost writing in every SYNC_SPEC case; schema reviewed, then deployed to production | T3, D18 |
+| **3. Sync** | `CKSyncEngine`, status badges, account handling, conflicts and two-version UI | two devices converge with no lost writing in every SYNC_SPEC case, first in local fake sync and then through TestFlight against the staging container; the schema is validated there | T3, D18 |
 | **4. Progression** | missed days, make-ups, streak, play counter, Rewind Time, calendar view | all progression tests pass | D6, D9, D10, D10b, D11, D12, D13 |
 | **5. Story systems** | events, leads, lead deck, restoration, restoration entry, holidays, endings and reveal | every ending reachable legitimately in simulation | D1–D4, D8, D19, D20, D22–D24, A2, A8, A9 |
-| **6. Content** | the authoring format and converter, the author's content, art | the real pack passes validation; no placeholder content remains | A1, A3–A5, A7, A10–A12, T6 |
-| **7. Release hardening** | migrations, recovery, accessibility, performance, full-year simulations on device, export if approved (D21) | release checklist passes, including **no test policies remaining** | D21 |
+| **6. Content** | the authoring format and converter; the release workflow's read-only fetch from `nevernight-archive` (O3); the author's content and art | the real pack passes validation; no placeholder content remains | A1, A3–A5, A7, A10–A12, T6 |
+| **7. Release hardening** | migrations, recovery, accessibility, performance, full-year simulations on device, export if approved (D21); the approved schema deployed to the release container's production environment | release checklist passes, including **no test policies and no placeholder content** in the Production configuration | D21 |
 
-**Can start now:** Phase 0, and Phase 1 in full, since it uses only test policies and stated rules.
+**Can start after owner authorization:** Phase 0 (its deployment setup is §2.5 and §2.6), and the parts of Phase 1 that audit 2 approved: calendar arithmetic, content schema and validation, test infrastructure, and screen shells.
+
+**Waits for the next review:** implementing the sync and rewind rules (SYNC_SPEC §5, STATE_MODEL §3.3 and §6.2). Phase 1 writes them first as specifications and regression tests (AMENDMENTS_R3.md), so the review can check them before they become engine code.
 
 **Waits for decisions:** the permanent behaviour in Phases 2 to 7, as listed.
 
@@ -396,3 +420,7 @@ The audit's assumption table (Part VIII) is addressed as follows:
 - Travel forgiveness is removed. The literal time zone rule applies until D13.
 - The ending reveal is D8.
 - Both providers are no longer built up front; only the one matching the test policy is (§4.1).
+
+## 10. Audit 2 response
+
+The round 2 audit of commit `5ed7ac8` (`docs/audits/2026-12-24-audit-2.md`) asked for targeted amendments, not a rewrite. AMENDMENTS_R3.md lists each of its 17 corrections, the document changed and the regression test that proves it.
