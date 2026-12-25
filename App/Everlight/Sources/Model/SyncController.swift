@@ -190,6 +190,7 @@ extension SyncController: CKSyncEngineDelegate {
         for change in changes {
             if case .saveRecord(let id) = change, let record = record(for: id) { records[id] = record }
         }
-        return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: changes) { id in records[id] }
+        let batch = records
+        return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: changes) { id in batch[id] }
     }
 }
