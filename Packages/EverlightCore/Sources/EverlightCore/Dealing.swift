@@ -43,7 +43,7 @@ public struct Dealer: Sendable {
 
     /// The framing card for lead `number` (1...12).
     public func leadCard(forLead number: Int) -> ContentItem? {
-        guard number >= 1, number <= leadCardOrder.count else { return nil }
+        guard number >= 1, number <= pack.leads.count, number <= leadCardOrder.count else { return nil }
         return leadCardOrder[number - 1]
     }
 
