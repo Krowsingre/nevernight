@@ -26,11 +26,18 @@ struct EverlightApp: App {
         // Automated UI tests only: start from an empty journal, or a seeded
         // sample journey for screenshots. Not compiled into beta or release builds.
         let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-EverlightUITestFreshStore") || arguments.contains("-EverlightUITestScenario") {
+        if arguments.contains("-EverlightUITestFreshStore") {
             store = LocalStore.temporary()
         }
         if let index = arguments.firstIndex(of: "-EverlightUITestScenario"), arguments.indices.contains(index + 1) {
-            UITestScenario.seed(named: arguments[index + 1], into: store)
+            // A named store, so a test can relaunch and find its drafts again.
+            let name = arguments[index + 1]
+            store = LocalStore(directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("Everlight-UITest-\(name)", isDirectory: true))
+            if arguments.contains("-EverlightUITestReset") || store.loadJournal().events.isEmpty {
+                try? FileManager.default.removeItem(at: store.directory)
+                UITestScenario.seed(named: name, into: store)
+            }
         }
         #endif
         _game = State(initialValue: GameModel(store: store, pack: AppContent.load()))

@@ -52,6 +52,11 @@ final class LaunchTests: XCTestCase {
         editor.tap()
         editor.typeText("The road began at dusk.")
         app.buttons["finish_entry"].tap()
+        sleep(2)
+        let after = XCTAttachment(screenshot: app.screenshot())
+        after.name = (UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") + "-zz-after-finish"
+        after.lifetime = .keepAlways
+        add(after)
 
         XCTAssertTrue(app.buttons["read_tonight"].waitForExistence(timeout: 10), "Today shows the finished entry")
 

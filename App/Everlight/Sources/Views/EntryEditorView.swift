@@ -158,9 +158,7 @@ struct EntryEditorView: View {
                         .tint(Theme.gold)
                     }
                     sheet
-                    Button("Save & close") { saveAndClose() }
-                        .buttonStyle(OutlineButtonStyle())
-                        .accessibilityIdentifier("save_and_close")
+                    actions
                 }
                 .padding(.vertical, Theme.Space.l)
             }
@@ -210,9 +208,35 @@ struct EntryEditorView: View {
                 .accessibilityIdentifier("toggle_card")
             }
             Spacer(minLength: 0)
+            Button { undo() } label: {
+                Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.iconOnly)
+                    .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
+            }
+            .disabled(undoStack.isEmpty && committed == blocks)
+            .accessibilityIdentifier("undo")
+            Button { redo() } label: {
+                Label("Redo", systemImage: "arrow.uturn.forward").labelStyle(.iconOnly)
+                    .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
+            }
+            .disabled(redoStack.isEmpty)
+            .accessibilityIdentifier("redo")
         }
         .font(.subheadline.weight(.medium))
         .tint(Theme.teal)
+    }
+
+    /// Save & close and Finish, side by side under the page (stacked at large text sizes).
+    private var actions: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Theme.Space.m))
+                                                  : AnyLayout(HStackLayout(spacing: Theme.Space.m))
+        return layout {
+            Button("Save & close") { saveAndClose() }
+                .buttonStyle(OutlineButtonStyle())
+                .accessibilityIdentifier("save_and_close")
+            Button(isEditingFinished ? "Save changes" : "Finish entry") { finish() }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("finish_entry")
+        }
     }
 
     @ViewBuilder
@@ -280,21 +304,10 @@ struct EntryEditorView: View {
 
     // MARK: Toolbar
 
+    /// Only the keyboard's Done lives in the system toolbar. Every editor action
+    /// sits on the page, because iPad folds toolbar items into an overflow menu.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                .disabled(undoStack.isEmpty && committed == blocks)
-                .accessibilityIdentifier("undo")
-            Button { redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
-                .disabled(redoStack.isEmpty)
-                .accessibilityIdentifier("redo")
-        }
-        ToolbarItem(placement: .confirmationAction) {
-            Button(isEditingFinished ? "Save" : "Finish entry") { finish() }
-                .fontWeight(.semibold)
-                .accessibilityIdentifier("finish_entry")
-        }
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
             Button("Done") { focusedText = nil }

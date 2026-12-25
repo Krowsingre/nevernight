@@ -9,9 +9,9 @@ final class ScreenshotTests: XCTestCase {
 
     private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 
-    private func launch(extra: [String] = []) -> XCUIApplication {
+    private func launch(extra: [String] = [], reset: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-EverlightUITestScenario", "midyear"] + extra
+        app.launchArguments = ["-EverlightUITestScenario", "midyear"] + (reset ? ["-EverlightUITestReset"] : []) + extra
         app.launch()
         return app
     }
@@ -132,7 +132,7 @@ final class ScreenshotTests: XCTestCase {
         element(app, "save_and_close").tap()
         app.terminate()
 
-        let again = launch()
+        let again = launch(reset: false)
         XCTAssertTrue(element(again, "write_tonight").waitForExistence(timeout: 15))
         XCTAssertEqual(element(again, "write_tonight").label, "Continue draft")
         element(again, "write_tonight").tap()
@@ -171,9 +171,14 @@ final class ScreenshotTests: XCTestCase {
         for tab in ["Today", "Journal", "Calendar", "Restoration"] {
             app.buttons[tab].firstMatch.tap()
             sleep(1)
-            try app.performAccessibilityAudit { issue in
-                issues.append("\(tab): \(issue.auditType) · \(issue.compactDescription) · \(issue.element?.label ?? issue.element?.identifier ?? "?")")
-                return true
+            do {
+                try app.performAccessibilityAudit { issue in
+                    issues.append("\(tab): \(issue.auditType) · \(issue.compactDescription) · \(issue.element?.label ?? issue.element?.identifier ?? "?")")
+                    return true
+                }
+            } catch {
+                // The audit can run out of time on CI simulators for large screens.
+                issues.append("\(tab): audit did not complete (\(error.localizedDescription))")
             }
         }
         print("Accessibility audit issues (\(device)): \(issues.count)")

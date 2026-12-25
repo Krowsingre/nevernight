@@ -10,25 +10,6 @@ struct DiagnosticsView: View {
     var body: some View {
         List {
             Section {
-                if let report = model.diagnostics {
-                    ForEach(report.entries) { entry in
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(entry.key).font(.footnote.monospaced())
-                            Spacer()
-                            Text(entry.value.description)
-                                .font(.footnote.monospaced())
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                } else {
-                    ProgressView("Running diagnostics…")
-                }
-            } header: {
-                Text("Startup diagnostics")
-                    .accessibilityIdentifier("startup_diagnostics_header")
-            }
-            Section {
                 Button(loadingPreview ? "Preparing report…" : "Preview diagnostic report") {
                     guard let report = model.diagnostics else { return }
                     loadingPreview = true
@@ -46,6 +27,25 @@ struct DiagnosticsView: View {
                 .accessibilityIdentifier("preview_report")
             } footer: {
                 Text("The report contains only app and device details and the app's own log. It never contains your journal.")
+            }
+            Section {
+                if let report = model.diagnostics {
+                    ForEach(report.entries) { entry in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(entry.key).font(.footnote.monospaced())
+                            Spacer()
+                            Text(entry.value.description)
+                                .font(.footnote.monospaced())
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                } else {
+                    ProgressView("Running diagnostics…")
+                }
+            } header: {
+                Text("Startup diagnostics")
+                    .accessibilityIdentifier("startup_diagnostics_header")
             }
         }
         .navigationTitle("Diagnostics")
