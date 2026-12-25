@@ -38,7 +38,8 @@ jobs:
   build-and-test:
     needs: checks
     runs-on: macos-15
-    timeout-minutes: 60
+    # The UI tests walk every screen on iPhone and iPad and keep screenshots.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
