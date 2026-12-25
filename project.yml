@@ -1,0 +1,144 @@
+# XcodeGen project for The Chronicles of Everlight.
+# The Xcode project is generated from this file in CI (plan §2) and is never
+# committed. Build configurations follow plan §2.6.
+
+name: Everlight
+
+options:
+  bundleIdPrefix: com.krowsingre
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+configs:
+  Debug: debug
+  InternalBeta: release
+  Production: release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: "${APPLE_TEAM_ID}"
+    CODE_SIGN_STYLE: Automatic
+    # Overridden by CI with the XcodeGen version that generated the project.
+    EVERLIGHT_XCODEGEN_VERSION: unknown
+    # CI sets this to NO for unsigned simulator builds, which have no iCloud
+    # entitlement; asking CloudKit for a container without it would crash.
+    EVERLIGHT_CLOUDKIT_ENABLED: "YES"
+
+packages:
+  EverlightCore:
+    path: Packages/EverlightCore
+
+targets:
+  Everlight:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Everlight/Sources
+      - path: App/Everlight/Resources
+    dependencies:
+      - package: EverlightCore
+    info:
+      path: App/Everlight/Info.plist
+      properties:
+        CFBundleDisplayName: Everlight
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - remote-notification
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+        EverlightBuildConfiguration: $(CONFIGURATION)
+        EverlightCloudKitContainer: $(EVERLIGHT_CLOUDKIT_CONTAINER)
+        EverlightCloudKitEnabled: $(EVERLIGHT_CLOUDKIT_ENABLED)
+        EverlightXcodeGenVersion: $(EVERLIGHT_XCODEGEN_VERSION)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.krowsingre.everlight
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: App/Everlight/Entitlements/Everlight-Debug.entitlements
+          EVERLIGHT_CLOUDKIT_CONTAINER: iCloud.com.krowsingre.everlight.staging
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+        InternalBeta:
+          CODE_SIGN_ENTITLEMENTS: App/Everlight/Entitlements/Everlight-InternalBeta.entitlements
+          EVERLIGHT_CLOUDKIT_CONTAINER: iCloud.com.krowsingre.everlight.staging
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: INTERNAL_BETA
+        Production:
+          CODE_SIGN_ENTITLEMENTS: App/Everlight/Entitlements/Everlight-Production.entitlements
+          EVERLIGHT_CLOUDKIT_CONTAINER: iCloud.com.krowsingre.everlight
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: PRODUCTION
+
+  EverlightTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: App/EverlightTests
+    dependencies:
+      - target: Everlight
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.krowsingre.everlight.tests
+
+  EverlightUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: App/EverlightUITests
+    dependencies:
+      - target: Everlight
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.krowsingre.everlight.uitests
+        TEST_TARGET_NAME: Everlight
+
+schemes:
+  Everlight:
+    build:
+      targets:
+        Everlight: all
+        EverlightTests: [test]
+        EverlightUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - EverlightTests
+        - EverlightUITests
+    profile:
+      config: InternalBeta
+    analyze:
+      config: Debug
+    archive:
+      config: InternalBeta
+
+  Everlight-Production:
+    build:
+      targets:
+        Everlight: all
+    run:
+      config: Production
+    profile:
+      config: Production
+    analyze:
+      config: Production
+    archive:
+      config: Production

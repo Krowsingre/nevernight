@@ -1,0 +1,124 @@
+# Signed Internal Beta archive, uploaded to TestFlight, then confirmed with the
+# App Store Connect API (plan §2.2, §2.4). Runs only on request or a beta/* tag.
+#
+# Needs: secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (base64 of the .p8 key)
+# and variable APPLE_TEAM_ID.
+#
+# Fallback signing (plan §2.2), disabled until cloud-managed signing fails:
+# store a distribution certificate as DIST_CERT_P12 (base64) with
+# DIST_CERT_PASSWORD, and an App Store profile as APPSTORE_PROFILE (base64).
+# Then, before archiving, create a temporary keychain
+# (security create-keychain / import / set-key-partition-list), copy the profile
+# to ~/Library/MobileDevice/Provisioning Profiles/, and archive with
+# CODE_SIGN_STYLE=Manual and the profile name, following GitHub's guide
+# "Signing Xcode applications".
+name: testflight
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "beta/*"
+
+env:
+  XCODEGEN_VERSION: "2.42.0"
+  XCODE_VERSION: "latest-stable"
+  BUNDLE_ID: com.krowsingre.everlight
+
+jobs:
+  upload:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check configuration
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          [ -z "$KEY_ID" ] && missing="$missing ASC_KEY_ID"
+          [ -z "$ISSUER" ] && missing="$missing ASC_ISSUER_ID"
+          [ -z "$KEY" ] && missing="$missing ASC_KEY_P8"
+          [ -z "$TEAM" ] && missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "Missing:$missing (PHASE_0_1_CHECKLIST, Apple section)."
+            exit 1
+          fi
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Tool versions
+        run: |
+          xcodebuild -version
+          xcodegen --version
+      - name: Write API key
+        env:
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          echo "$KEY" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+      - name: Generate project
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: xcodegen generate
+      - name: Archive (Internal Beta, cloud-managed signing)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Everlight.xcodeproj \
+            -scheme Everlight \
+            -configuration InternalBeta \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Everlight.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
+            DEVELOPMENT_TEAM="${{ vars.APPLE_TEAM_ID }}" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            EVERLIGHT_XCODEGEN_VERSION="$XCODEGEN_VERSION"
+      - name: Export and upload to App Store Connect
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${{ vars.APPLE_TEAM_ID }}</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Everlight.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
+      - name: Wait for App Store Connect processing
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/venv/bin/python" \
+            Tools/ci/asc_wait_for_build.py "$BUNDLE_ID" "${{ github.run_number }}"
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

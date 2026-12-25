@@ -1,0 +1,28 @@
+# Content checks (plan §2.4). Phase 0 checks folders and JSON syntax only; the
+# Swift content validator replaces this in Phase 1. Content checks print only
+# IDs and counts, never content (DECISIONS O3).
+name: content-validate
+
+on:
+  push:
+    paths:
+      - "Content/**"
+      - "Tools/ci/validate_content.py"
+      - ".github/workflows/content-validate.yml"
+  pull_request:
+    paths:
+      - "Content/**"
+      - "Tools/ci/validate_content.py"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate content
+        run: python Tools/ci/validate_content.py
