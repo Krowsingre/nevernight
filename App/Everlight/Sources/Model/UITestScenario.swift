@@ -7,6 +7,11 @@ import Foundation
 /// builds, and reachable only through a launch argument that tests pass.
 /// It writes past-dated sample entries; it never changes the clock.
 enum UITestScenario {
+    /// A long sample entry with several typed sections.
+    static let longEntry: [EntryBlock] = (1...6).map { part in
+        .text("[Sample long entry · part \(part)] " + Array(repeating: "The ferry crossed in the dark and the water held the lantern light like a second sky. I counted the bells from the far shore and wrote each one down before it faded.", count: 3).joined(separator: " "))
+    }
+
     static func seed(named name: String, into store: LocalStore) {
         guard name == "midyear", let pack = AppContent.load() else { return }
         let timeZone = TimeZone.current
@@ -31,7 +36,7 @@ enum UITestScenario {
             let entry = EntryID.derived(playthrough: playthrough, key: .day(day))
             let revision = StoredRevision(id: RevisionID(UUID()), entryID: entry, gameDay: day, parentIDs: [],
                                           hlc: factory.stamp(now: now), deviceID: device,
-                                          blocks: [.text("[Sample entry · Day \(day)] The road went on beneath the lanterns, and I wrote what I saw.")],
+                                          blocks: day == 45 ? longEntry : [.text("[Sample entry · Day \(day)] The road went on beneath the lanterns, and I wrote what I saw.")],
                                           card: dealer.offer(forGameDay: day).items.first?.ref, createdAtUTC: now)
             guard let event = try? factory.complete(day: day, revisionID: revision.id, assignmentID: nil, state: state,
                                                     now: now, timeZone: timeZone) else { continue }

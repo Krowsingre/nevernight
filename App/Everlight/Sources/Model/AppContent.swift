@@ -19,11 +19,29 @@ enum AppContent {
         }
         #if !PRODUCTION
         Log.info(.content, "placeholder_content_in_use")
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-EverlightUITestLongText") { return longTextPack() }
+        #endif
         return PlaceholderContent.make()
         #else
         return nil
         #endif
     }
+
+    #if DEBUG
+    /// UI tests only: every daily card four times as long, to check long prompts.
+    private static func longTextPack() -> ContentPack {
+        let pack = PlaceholderContent.make()
+        let cards = pack.dailyCards.map { card in
+            ContentItem(id: card.id, revision: card.revision, category: card.category,
+                        text: Array(repeating: card.text + " The road bends toward the hills, where a light has burned for three nights in a tower no one has climbed for years.", count: 3).joined(separator: " "),
+                        art: card.art, season: card.season, unlockGameDay: card.unlockGameDay)
+        }
+        return ContentPack(id: pack.id, version: pack.version, calendar: pack.calendar, dailyCards: cards, events: pack.events,
+                           leads: pack.leads, leadCards: pack.leadCards, holidays: pack.holidays,
+                           restorationPrompt: pack.restorationPrompt, endings: pack.endings)
+    }
+    #endif
 
     static var isPlaceholder: Bool {
         Bundle.main.url(forResource: "content-pack", withExtension: "json") == nil

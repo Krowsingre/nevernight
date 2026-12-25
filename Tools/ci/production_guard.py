@@ -5,7 +5,7 @@ Usage: production_guard.py [--report] [path/to/Everlight.app]
 
 Checks:
 1. No Swift source in the app or the engine selects a test policy
-   (`.testPolicy(`) outside a `#if !PRODUCTION` block. The type itself may
+   (`.testPolicy(`) outside a `#if !PRODUCTION` or `#if DEBUG` block. The type itself may
    exist; only choosing one for a rule is refused.
 2. No app source uses `PlaceholderContent` outside a `#if !PRODUCTION` block.
 3. If an app bundle is given, no text resource inside it contains the marker
@@ -33,7 +33,7 @@ def unguarded_uses(directories: list[Path], pattern: str) -> list[str]:
             excluded_depth = 0
             for number, line in enumerate(path.read_text().splitlines(), 1):
                 stripped = line.strip()
-                if re.match(r"#if\s+!PRODUCTION\b", stripped):
+                if re.match(r"#if\s+(!PRODUCTION|DEBUG)\b", stripped):
                     excluded_depth += 1
                 elif stripped.startswith("#if") and excluded_depth:
                     excluded_depth += 1

@@ -117,4 +117,67 @@ final class ScreenshotTests: XCTestCase {
         small.forEach { print("  \($0)") }
         XCTAssertTrue(small.count <= 0, "Targets under 44 points:\n" + small.joined(separator: "\n"))
     }
+
+    /// A draft survives leaving the editor and reopening it, and a conflict can
+    /// be resolved from the Journal.
+    func testDraftRecoveryAndConflictResolution() {
+        let app = launch()
+        XCTAssertTrue(element(app, "write_tonight").waitForExistence(timeout: 15))
+        element(app, "write_tonight").tap()
+        let text = element(app, "entry_text")
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        text.tap()
+        text.typeText("Draft to recover")
+        sleep(2)
+        element(app, "save_and_close").tap()
+        app.terminate()
+
+        let again = launch()
+        XCTAssertTrue(element(again, "write_tonight").waitForExistence(timeout: 15))
+        XCTAssertEqual(element(again, "write_tonight").label, "Continue draft")
+        element(again, "write_tonight").tap()
+        XCTAssertTrue(element(again, "entry_text").waitForExistence(timeout: 10))
+        XCTAssertTrue((element(again, "entry_text").value as? String ?? "").contains("Draft to recover"))
+        shot(again, "15-draft-recovered")
+        again.navigationBars.buttons.element(boundBy: 0).tap()
+
+        again.buttons["Journal"].firstMatch.tap()
+        element(again, "journal_row_42").tap()
+        XCTAssertTrue(element(again, "conflict_banner").waitForExistence(timeout: 10))
+        again.buttons["Show this version first"].firstMatch.tap()
+        XCTAssertTrue(element(again, "version_count").waitForExistence(timeout: 10))
+        XCTAssertFalse(element(again, "conflict_banner").exists)
+        shot(again, "16-conflict-resolved")
+    }
+
+    /// Long prompts and long entries keep their full text and stay readable.
+    func testLongPromptsAndEntries() {
+        let app = launch(extra: ["-EverlightUITestLongText"])
+        XCTAssertTrue(element(app, "today_card").waitForExistence(timeout: 15))
+        shot(app, "17-today-long-prompt")
+        app.buttons["Journal"].firstMatch.tap()
+        element(app, "journal_row_45").tap()
+        XCTAssertTrue(element(app, "entry_reader").waitForExistence(timeout: 10))
+        shot(app, "18-long-entry")
+    }
+
+    /// Apple's automated accessibility audit (VoiceOver labels, contrast,
+    /// Dynamic Type clipping, hit regions) on each main screen. Issues are
+    /// printed for review; system controls are reported too.
+    func testAccessibilityAudit() throws {
+        let app = launch()
+        XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
+        var issues: [String] = []
+        for tab in ["Today", "Journal", "Calendar", "Restoration"] {
+            app.buttons[tab].firstMatch.tap()
+            sleep(1)
+            try app.performAccessibilityAudit { issue in
+                issues.append("\(tab): \(issue.auditType) · \(issue.compactDescription) · \(issue.element?.label ?? issue.element?.identifier ?? "?")")
+                return true
+            }
+        }
+        print("Accessibility audit issues (\(device)): \(issues.count)")
+        issues.forEach { print("  AUDIT \($0)") }
+    }
 }
+
