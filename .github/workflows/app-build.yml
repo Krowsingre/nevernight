@@ -77,6 +77,15 @@ jobs:
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Tests.xcresult" || true
             xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/Tests.xcresult" || true
           fi
+      - name: Review screenshots (base64 JPEG in the log)
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/Tests.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Tests.xcresult" --output-path "$RUNNER_TEMP/shots" || true
+            if [ -f "$RUNNER_TEMP/shots/manifest.json" ]; then
+              python3 Tools/ci/print_screenshots.py "$RUNNER_TEMP/shots"
+            fi
+          fi
 
   production-guard:
     needs: checks

@@ -1,129 +1,205 @@
 import EverlightCore
 import SwiftUI
 
-/// Tonight: the day's card, its entry, missed days and Rewind Time.
+/// Today (Design III): the illustrated environment, the night's card and the
+/// writing action first; upcoming days and restoration progress for context.
 struct TodayView: View {
     @Environment(GameModel.self) private var game
-    @State private var showingRewind = false
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         ScrollView {
             if let present = game.present {
-                VStack(alignment: .leading, spacing: 18) {
-                    header(present)
+                VStack(alignment: .leading, spacing: Theme.Space.xl) {
+                    TodayHero(present: present)
                     if present.yearConcluded {
-                        YearEndView()
-                    } else if present.pendingReplayDays.contains(present.gameDayNow) {
-                        ReplayCard(day: present.gameDayNow)
+                        yearComplete
+                    } else if sizeClass == .regular {
+                        HStack(alignment: .top, spacing: Theme.Space.xxl) {
+                            tonight(present).frame(maxWidth: .infinity)
+                            context(present).frame(maxWidth: 380)
+                        }
                     } else {
                         tonight(present)
+                        context(present)
                     }
-                    if !present.missedDays.isEmpty { missed(present) }
                 }
-                .padding()
-                .frame(maxWidth: 700)
-                .frame(maxWidth: .infinity)
+                .padding(Theme.Space.xl)
+                .readableColumn()
             }
         }
         .nightBackground()
-        .navigationTitle("Tonight")
-        .sheet(isPresented: $showingRewind) { RewindSheet() }
+        .navigationTitle("Today")
+        .toolbar { ScreenToolbar() }
     }
 
-    private func header(_ present: PresentState) -> some View {
-        let day = min(present.gameDayNow, 366)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(present.yearConcluded ? "The year is complete" : "Day \(day) of 366")
-                .font(Theme.heading(.title))
-                .accessibilityIdentifier("today_day_label")
-            if !present.yearConcluded {
-                Text([game.fictionalDateText(day), game.season(day)].compactMap { $0 }.joined(separator: " · "))
-                    .foregroundStyle(Theme.mist)
-            }
-            HStack(spacing: 16) {
-                Label("\(present.streak) night streak", systemImage: "flame")
-                Label("\(game.completionPercent)% written", systemImage: "book")
-            }
-            .font(.subheadline)
-            .foregroundStyle(Theme.gold)
-        }
-    }
+    // MARK: Tonight
 
     @ViewBuilder
     private func tonight(_ present: PresentState) -> some View {
         let day = present.gameDayNow
-        let offer = game.offer(forGameDay: day)
         let entry = game.entryID(forDay: day)
-        let written = entry.flatMap { game.shownRevision(for: $0).revision }
+        let written = game.state.completedDays.contains(day)
+        let hasDraft = entry.flatMap { game.draft(for: $0) } != nil
+        let replay = present.pendingReplayDays.contains(day)
 
-        if let label = specialLabel(game.dayType(day)) {
-            Label(label, systemImage: specialSymbol(game.dayType(day)))
-                .font(.headline)
-                .foregroundStyle(Theme.gold)
-        }
-        ForEach(offer.items, id: \.id) { item in
-            ParchmentCard {
-                if let category = item.category {
-                    Text(category.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink.opacity(0.6))
+        VStack(alignment: .leading, spacing: Theme.Space.l) {
+            ForEach(game.offer(forGameDay: day).items, id: \.id) { item in
+                PromptCard(item: item, role: game.roleLabel(day))
+            }
+            if replay {
+                Text("You wrote this day before Rewind Time. Keep that entry, or write it again.")
+                    .font(.subheadline).foregroundStyle(Theme.mist)
+                Button("Keep earlier entry") { game.resolveReplay(day: day, keep: true) }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityIdentifier("replay_keep")
+                HStack(spacing: Theme.Space.m) {
+                    NavigationLink("Read earlier entry") { EntryReaderView(day: day) }
+                        .buttonStyle(OutlineButtonStyle())
+                    NavigationLink("Rewrite entry") { EntryEditorView(mode: .rewrite(day)) }
+                        .buttonStyle(OutlineButtonStyle())
+                        .accessibilityIdentifier("replay_rewrite")
                 }
-                Text(item.text).font(Theme.journal(.title3)).accessibilityIdentifier("today_card")
+            } else if written {
+                NavigationLink { EntryReaderView(day: day) } label: {
+                    Label("Read entry", systemImage: "book")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("read_tonight")
+                if let lead = game.lead(onGameDay: day) { LeadRewardCard(lead: lead) }
+            } else {
+                NavigationLink { EntryEditorView(mode: .day(day)) } label: {
+                    Label(hasDraft ? "Continue draft" : "Begin entry", systemImage: "pencil")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("write_tonight")
             }
-        }
-        if game.state.completedDays.contains(day), let written {
-            ParchmentCard {
-                Text("Tonight's entry").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink.opacity(0.6))
-                EntryPreview(revision: written)
+            if !present.missedDays.isEmpty {
+                Button { navigator.showCalendar(at: present.missedDays[0]) } label: {
+                    LinkLabel(title: present.missedDays.count == 1
+                              ? "1 missed day · make it up in Calendar"
+                              : "\(present.missedDays.count) missed days · make them up in Calendar")
+                }
+                .accessibilityIdentifier("missed_days_link")
             }
-            if let lead = game.lead(onGameDay: day) {
-                LeadRewardCard(lead: lead)
-            }
-            NavigationLink("Edit tonight's entry") { EntryEditorView(mode: .day(day)) }
-                .accessibilityIdentifier("edit_tonight")
-        } else {
-            NavigationLink { EntryEditorView(mode: .day(day)) } label: {
-                Text(entry.flatMap { game.draft(for: $0) } == nil ? "Write tonight's entry" : "Continue tonight's entry")
-            }
-            .buttonStyle(GoldButtonStyle())
-            .accessibilityIdentifier("write_tonight")
         }
     }
 
-    private func missed(_ present: PresentState) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(present.missedDays.count == 1 ? "1 missed day" : "\(present.missedDays.count) missed days")
-                .font(.headline)
-                .foregroundStyle(Theme.ember)
-                .accessibilityIdentifier("missed_days_label")
-            Text("You can always make up a missed day from the calendar.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.mist)
-            if present.rewindPreview.available {
-                Button("Rewind Time") { showingRewind = true }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("open_rewind")
+    // MARK: Context
+
+    private func context(_ present: PresentState) -> some View {
+        let upcoming = game.upcomingSpecialDays(after: present.gameDayNow, limit: 3)
+        return VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack {
+                Text("Coming up").font(Theme.heading())
+                Spacer()
+                Button { navigator.selection = .calendar } label: { LinkLabel(title: "Calendar") }
             }
+            if upcoming.isEmpty {
+                Text("Your final days").foregroundStyle(Theme.mist)
+            }
+            ForEach(upcoming, id: \.self) { day in
+                Button { navigator.showCalendar(at: day) } label: {
+                    ItemRow(symbol: specialSymbol(game.dayType(day)), title: game.roleLabel(day),
+                            subtitle: "In \(day - present.gameDayNow) \(day - present.gameDayNow == 1 ? "day" : "days") · \(game.fictionalDateText(day))")
+                }
+                .buttonStyle(.plain)
+                Divider().overlay(Theme.hairline)
+            }
+            Button { navigator.selection = .restoration } label: {
+                LinkLabel(title: "\(game.earnedLeadNumbers.count) of 12 leads found")
+            }
+            .accessibilityIdentifier("restoration_progress")
         }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.navyRaised, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityIdentifier("upcoming_specials")
+    }
+
+    private var yearComplete: some View {
+        ParchmentCard {
+            Text("The year is complete").font(Theme.heading())
+            Text("Turn to the restoration to see what your journey has recovered.")
+                .font(Theme.journal())
+            Button("Open the restoration") { navigator.selection = .restoration }
+                .buttonStyle(TealButtonStyle())
+                .accessibilityIdentifier("open_restoration")
+        }
     }
 }
 
-func specialLabel(_ type: DayType) -> String? {
-    switch type {
-    case .ordinary: return nil
-    case .event: return "An event tonight"
-    case .lead: return "A lead tonight"
-    case .holiday: return "A holy day tonight"
+/// The illustrated environment with the fictional date, day count, status and streak.
+struct TodayHero: View {
+    @Environment(GameModel.self) private var game
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    let present: PresentState
+
+    var body: some View {
+        let day = min(present.gameDayNow, 366)
+        ZStack(alignment: .bottomLeading) {
+            SceneArt(seasonIndex: game.seasonIndex(day))
+            LinearGradient(colors: [Theme.midnight.opacity(0.78), .clear], startPoint: .leading, endPoint: .trailing)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                TagText(text: game.fictionalDateText(day))
+                Text(present.yearConcluded ? "The year is complete" : "Day \(day) of 366")
+                    .font(Theme.display())
+                    .accessibilityIdentifier("today_day_label")
+                HStack(spacing: Theme.Space.m) {
+                    Text(status).font(.subheadline).foregroundStyle(Theme.parchment.opacity(0.9))
+                    if present.streak > 0 {
+                        Label("\(present.streak)-night streak", systemImage: "flame")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, Theme.Space.s)
+                            .padding(.vertical, 3)
+                            .background(Theme.midnight.opacity(0.55), in: Capsule())
+                            .foregroundStyle(Theme.gold)
+                            .accessibilityIdentifier("today_streak")
+                    }
+                }
+            }
+            .padding(Theme.Space.xl)
+        }
+        .frame(minHeight: sizeClass == .regular ? 230 : 185)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var status: String {
+        let day = present.gameDayNow
+        if present.yearConcluded { return game.state.restorationCompleted ? "Restoration written" : "The restoration awaits" }
+        if present.pendingReplayDays.contains(day) { return "Ready for replay" }
+        if game.state.completedDays.contains(day) { return "Entry complete" }
+        if let entry = game.entryID(forDay: day), game.draft(for: entry) != nil { return "Draft in progress" }
+        return game.roleLabel(day) + " day"
+    }
+}
+
+/// The night's card: assigned automatically, never chosen (decision A).
+struct PromptCard: View {
+    let item: ContentItem
+    let role: String
+
+    var body: some View {
+        ParchmentCard {
+            HStack {
+                TagText(text: [role, item.category].compactMap { $0 }.joined(separator: " · "), color: Theme.goldOnPaper)
+                Spacer()
+                Image(systemName: "sparkle").foregroundStyle(Theme.goldOnPaper).accessibilityHidden(true)
+            }
+            Text(item.text)
+                .font(Theme.journal(.title3))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("today_card")
+        }
     }
 }
 
 func specialSymbol(_ type: DayType) -> String {
     switch type {
-    case .ordinary: return "circle"
-    case .event: return "star.fill"
-    case .lead: return "key.fill"
-    case .holiday: return "sparkles"
+    case .ordinary: return "pencil"
+    case .event: return "sparkle"
+    case .lead: return "diamond"
+    case .holiday: return "sun.max"
     }
 }
 
@@ -133,90 +209,66 @@ struct LeadRewardCard: View {
 
     var body: some View {
         ParchmentCard {
-            Label("Lead \(lead.number) of 12: a piece of history", systemImage: "key.fill")
-                .font(.caption.weight(.semibold))
+            TagText(text: "Lead \(lead.number) of 12 · history recovered", color: Theme.goldOnPaper)
             Text(lead.history.text).font(Theme.journal())
-            Text("A picture piece was added to the restoration.").font(.footnote).foregroundStyle(Theme.ink.opacity(0.6))
+            Text("A piece of the picture was restored.").font(.footnote).foregroundStyle(Theme.inkSoft)
         }
         .accessibilityIdentifier("lead_reward")
     }
 }
 
-/// A short read-only view of an entry's writing.
-struct EntryPreview: View {
-    let revision: StoredRevision
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !revision.text.isEmpty {
-                Text(revision.text).font(Theme.journal()).lineLimit(8)
-            }
-            if let drawing = revision.drawing, !drawing.isEmpty {
-                DrawingImage(data: drawing).frame(maxHeight: 220)
-            }
-        }
-    }
-}
-
-/// Keep or rewrite a day that Rewind Time brought back round.
-struct ReplayCard: View {
-    @Environment(GameModel.self) private var game
-    let day: Int
-
-    var body: some View {
-        let written = game.entryID(forDay: day).flatMap { game.shownRevision(for: $0).revision }
-        VStack(alignment: .leading, spacing: 12) {
-            Text("You've written this day before").font(.headline).foregroundStyle(Theme.gold)
-            if let written {
-                ParchmentCard { EntryPreview(revision: written) }
-            }
-            HStack {
-                Button("Keep it") { game.resolveReplay(day: day, keep: true, text: nil, drawing: nil) }
-                    .buttonStyle(GoldButtonStyle())
-                    .accessibilityIdentifier("replay_keep")
-                NavigationLink("Rewrite it") { EntryEditorView(mode: .rewrite(day)) }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("replay_rewrite")
-            }
-        }
-    }
-}
-
-/// Confirms Rewind Time with the exact numbers that will be recorded.
-struct RewindSheet: View {
+/// The figures behind the journey (Design III Progress).
+struct ProgressSheet: View {
     @Environment(GameModel.self) private var game
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            if let preview = game.present?.rewindPreview, preview.available {
-                VStack(alignment: .leading, spacing: 16) {
-                    Image(systemName: "hourglass").font(.system(size: 44)).foregroundStyle(Theme.gold)
-                        .accessibilityHidden(true)
-                    Text(preview.missedCount == 1 ? "You missed 1 day." : "You missed \(preview.missedCount) days.")
-                        .font(Theme.heading())
-                    Text("Time will turn back \(preview.daysRewound) days, from Day \(preview.fromGameDay) to Day \(preview.destinationGameDay). The year will end later to match.")
-                    Text("Days you already wrote after Day \(preview.destinationGameDay) come round again. When they do, you can keep or rewrite each one.")
+            ScrollView {
+                if let present = game.present {
+                    VStack(alignment: .leading, spacing: Theme.Space.l) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Theme.Space.m)], spacing: Theme.Space.m) {
+                            StatTile(label: "Current streak", value: nights(present.streak))
+                            StatTile(label: "Longest streak", value: nights(present.longestStreak))
+                            StatTile(label: "Days played", value: "\(present.playCounter)")
+                            StatTile(label: "Days written", value: "\(game.state.completedDays.count) of 366")
+                            StatTile(label: "Missed days", value: "\(present.missedDays.count)")
+                            StatTile(label: "Leads discovered", value: "\(game.earnedLeadNumbers.count) of 12")
+                            StatTile(label: "Rewinds left", value: "\(max(0, 6 - game.state.rewindUses)) of 6")
+                            StatTile(label: "Year completes", value: present.projectedYearEnd.formatted())
+                        }
+                        .accessibilityIdentifier("progress_stats")
+                        VStack(alignment: .leading, spacing: Theme.Space.s) {
+                            Text("Days played counts each night you wrote, make-ups included. The streak counts only nights you wrote on the day itself.")
+                            Text("Days written includes every finished day, including entries kept after a rewind.")
+                            if !present.writtenAheadDays.isEmpty {
+                                Text("\(present.writtenAheadDays.count) of your written days lie ahead because of Rewind Time. They come round again, and you can keep or rewrite each one.")
+                            }
+                            Text("The year completes on the date Day 366 falls, moved later by each rewind.")
+                        }
+                        .font(.footnote)
                         .foregroundStyle(Theme.mist)
-                    Text("Rewinds left after this: \(preview.usesLeftAfter) of 6")
-                        .font(.headline)
-                        .foregroundStyle(Theme.gold)
-                        .accessibilityIdentifier("rewind_uses_left")
-                    Spacer()
-                    Button("Rewind \(preview.daysRewound) days") {
-                        game.confirmRewind()
-                        dismiss()
                     }
-                    .buttonStyle(GoldButtonStyle())
-                    .accessibilityIdentifier("confirm_rewind")
+                    .padding(Theme.Space.xl)
                 }
-                .padding()
-                .nightBackground()
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-                .navigationTitle("Rewind Time")
-            } else {
-                Text("Rewind Time isn't available now.").padding().nightBackground()
             }
+            .nightBackground()
+            .navigationTitle("Your year")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+
+    private func nights(_ count: Int) -> String { count == 1 ? "1 night" : "\(count) nights" }
+}
+
+extension LocalDate {
+    /// A localized long date, such as "4 Jan 2028".
+    func formatted() -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        guard let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) else { return description }
+        let style = Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: calendar.timeZone)
+        return date.formatted(style)
     }
 }

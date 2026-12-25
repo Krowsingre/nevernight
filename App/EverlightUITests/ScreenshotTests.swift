@@ -1,0 +1,111 @@
+import XCTest
+
+/// Walks every major screen on a sample mid-year journey and keeps a
+/// screenshot of each for design review (Design III, item 11). CI exports them.
+final class ScreenshotTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+
+    private func launch(extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-EverlightUITestScenario", "midyear"] + extra
+        app.launch()
+        return app
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "\(device)-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    func testMajorScreens() {
+        let app = launch()
+        XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
+        shot(app, "01-today")
+
+        element(app, "open_progress").tap()
+        XCTAssertTrue(element(app, "progress_stats").waitForExistence(timeout: 10))
+        shot(app, "02-progress")
+        app.buttons["Done"].firstMatch.tap()
+
+        element(app, "write_tonight").tap()
+        XCTAssertTrue(element(app, "entry_text").waitForExistence(timeout: 10))
+        element(app, "entry_text").tap()
+        element(app, "entry_text").typeText("A lantern in the window, and someone I hoped to see.")
+        element(app, "add_drawing_block").tap()
+        shot(app, "03-editor")
+        element(app, "focus_mode").tap()
+        shot(app, "04-editor-focus")
+        element(app, "save_and_close").tap()
+
+        app.buttons["Journal"].firstMatch.tap()
+        XCTAssertTrue(element(app, "journal_filter").waitForExistence(timeout: 10))
+        shot(app, "05-journal")
+        element(app, "journal_row_42").tap()
+        XCTAssertTrue(element(app, "conflict_banner").waitForExistence(timeout: 10))
+        shot(app, "06-entry-conflict")
+
+        app.buttons["Calendar"].firstMatch.tap()
+        XCTAssertTrue(element(app, "calendar_month").waitForExistence(timeout: 10))
+        shot(app, "07-calendar")
+        element(app, "open_rewind").tap()
+        XCTAssertTrue(element(app, "confirm_rewind").waitForExistence(timeout: 10))
+        shot(app, "08-rewind")
+        app.buttons["Cancel"].firstMatch.tap()
+
+        app.buttons["Restoration"].firstMatch.tap()
+        XCTAssertTrue(element(app, "restoration_grid").waitForExistence(timeout: 10))
+        shot(app, "09-restoration")
+
+        element(app, "open_settings").tap()
+        XCTAssertTrue(element(app, "sync_status").waitForExistence(timeout: 10))
+        shot(app, "10-settings")
+    }
+
+    func testLargestTextAndLandscape() {
+        let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
+        shot(app, "11-today-largest-text")
+        element(app, "write_tonight").tap()
+        XCTAssertTrue(element(app, "entry_text").waitForExistence(timeout: 10))
+        shot(app, "12-editor-largest-text")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(2)
+            shot(app, "13-editor-landscape")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            sleep(1)
+            shot(app, "14-today-landscape")
+            XCUIDevice.shared.orientation = .portrait
+        }
+    }
+
+    /// Every hittable button on the main screens is at least 44 × 44 points.
+    func testTargetsAreAtLeast44Points() {
+        let app = launch()
+        XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
+        var small: [String] = []
+        for tab in ["Today", "Journal", "Calendar", "Restoration"] {
+            app.buttons[tab].firstMatch.tap()
+            sleep(1)
+            for button in app.buttons.allElementsBoundByIndex where button.isHittable {
+                let frame = button.frame
+                if frame.width < 43.5 || frame.height < 43.5 {
+                    small.append("\(tab): \(button.label.isEmpty ? button.identifier : button.label) \(Int(frame.width))×\(Int(frame.height))")
+                }
+            }
+        }
+        print("Targets under 44 points: \(small.count)")
+        small.forEach { print("  \($0)") }
+        XCTAssertTrue(small.count <= 0, "Targets under 44 points:\n" + small.joined(separator: "\n"))
+    }
+}

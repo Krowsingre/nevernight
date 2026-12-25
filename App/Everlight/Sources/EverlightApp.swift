@@ -22,11 +22,15 @@ struct EverlightApp: App {
             ("configuration", .identifier(BuildInfo.current.configuration.rawValue))
         ])
         var store = LocalStore.live()
-        #if !PRODUCTION
-        // UI tests start from an empty journal with the clock at today.
-        if ProcessInfo.processInfo.arguments.contains("-EverlightUITestFreshStore") {
+        #if DEBUG
+        // Automated UI tests only: start from an empty journal, or a seeded
+        // sample journey for screenshots. Not compiled into beta or release builds.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-EverlightUITestFreshStore") || arguments.contains("-EverlightUITestScenario") {
             store = LocalStore.temporary()
-            UserDefaults.standard.removeObject(forKey: "EverlightTestDayOffset")
+        }
+        if let index = arguments.firstIndex(of: "-EverlightUITestScenario"), arguments.indices.contains(index + 1) {
+            UITestScenario.seed(named: arguments[index + 1], into: store)
         }
         #endif
         _game = State(initialValue: GameModel(store: store, pack: AppContent.load()))

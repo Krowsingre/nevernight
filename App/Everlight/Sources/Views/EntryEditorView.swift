@@ -2,8 +2,20 @@ import EverlightCore
 import PencilKit
 import SwiftUI
 
-/// Writing an entry by typing, by hand with Apple Pencil (or a finger), or both.
-/// Unfinished writing is kept as a device-only draft (DECISIONS D26).
+/// One block in the editor, with a stable identity for SwiftUI.
+struct EditorBlock: Identifiable, Equatable {
+    let id: UUID
+    var content: EntryBlock
+
+    init(_ content: EntryBlock, id: UUID = UUID()) {
+        self.id = id
+        self.content = content
+    }
+}
+
+/// The mixed-media editor (Design III): typed and handwritten blocks that can
+/// alternate, autosaved as a device-only draft (DECISIONS D26) until Finish
+/// saves a new revision. Earlier revisions are never overwritten.
 struct EntryEditorView: View {
     enum Mode: Hashable {
         case day(Int)
@@ -11,20 +23,29 @@ struct EntryEditorView: View {
         case restoration
     }
 
-    enum Input: String, CaseIterable, Identifiable {
-        case type = "Type"
-        case handwrite = "Handwrite"
-        var id: String { rawValue }
+    enum SaveStatus: Equatable {
+        case unchanged, saving, saved, failed
     }
 
     @Environment(GameModel.self) private var game
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let mode: Mode
 
-    @State private var text = ""
-    @State private var drawing: Data?
-    @State private var input: Input = .type
+    @State private var blocks: [EditorBlock] = []
     @State private var loaded = false
+    @State private var focusMode = false
+    @State private var showsCard = true
+    @State private var status: SaveStatus = .unchanged
+    @State private var undoStack: [[EditorBlock]] = []
+    @State private var redoStack: [[EditorBlock]] = []
+    @State private var committed: [EditorBlock] = []
+    @State private var applyingHistory = false
+    @State private var saveTask: Task<Void, Never>?
+    @State private var historyTask: Task<Void, Never>?
+    @State private var removing: EditorBlock.ID?
+    @State private var showingEmptyNotice = false
+    @FocusState private var focusedText: EditorBlock.ID?
 
     private var day: Int? {
         switch mode {
@@ -38,7 +59,7 @@ struct EntryEditorView: View {
         return game.restorationEntryID
     }
 
-    private var isCompleted: Bool {
+    private var isEditingFinished: Bool {
         if case .day(let day) = mode { return game.state.completedDays.contains(day) }
         return false
     }
@@ -50,136 +71,405 @@ struct EntryEditorView: View {
         }
     }
 
-    var body: some View {
-        let shown = entry.map { game.shownRevision(for: $0) }
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(cardItems, id: \.id) { item in
-                        ParchmentCard { Text(item.text).font(Theme.journal(.title3)) }
-                    }
-                    if let shown, shown.conflictHeads.count > 1, let entry {
-                        ConflictBanner(entry: entry, heads: shown.conflictHeads)
-                    }
-                }
-                .padding()
-            }
-            .frame(maxHeight: 260)
-
-            Picker("Input", selection: $input) {
-                ForEach(Input.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .accessibilityIdentifier("input_picker")
-
-            ZStack {
-                Theme.parchment
-                if input == .type {
-                    TextEditor(text: $text)
-                        .font(Theme.journal())
-                        .scrollContentBackground(.hidden)
-                        .foregroundStyle(Theme.ink)
-                        .padding(8)
-                        .accessibilityIdentifier("entry_text")
-                } else {
-                    HandwritingCanvas(drawingData: $drawing)
-                        .accessibilityIdentifier("entry_canvas")
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding()
-        }
-        .nightBackground()
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(actionTitle) { finish() }
-                    .disabled(isEmpty)
-                    .accessibilityIdentifier("finish_entry")
-            }
-        }
-        .onAppear { loadOnce(shown?.revision) }
-        .onChange(of: text) { _, _ in saveDraft() }
-        .onChange(of: drawing) { _, _ in saveDraft() }
-    }
-
     private var title: String {
         switch mode {
-        case .day(let day): return game.state.completedDays.contains(day) ? "Day \(day)" : "Day \(day) entry"
+        case .day(let day): return "Day \(day)"
         case .rewrite(let day): return "Rewrite Day \(day)"
         case .restoration: return "The restoration"
         }
     }
 
-    private var actionTitle: String { isCompleted ? "Save" : "Finish" }
-
-    private var isEmpty: Bool {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (drawing?.isEmpty ?? true)
-    }
-
-    private func loadOnce(_ revision: StoredRevision?) {
-        guard !loaded else { return }
-        loaded = true
-        if let entry, let draft = game.draft(for: entry) {
-            text = draft.text
-            drawing = draft.drawing
-        } else if let revision, mode != .restoration {
-            text = revision.text
-            drawing = revision.drawing
+    var body: some View {
+        Group {
+            if sizeClass == .regular && !focusMode {
+                HStack(alignment: .top, spacing: Theme.Space.xl) {
+                    if showsCard {
+                        ScrollView { reference.padding(.vertical, Theme.Space.l) }
+                            .frame(maxWidth: 360)
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                    workspace
+                }
+                .padding(.horizontal, Theme.Space.xl)
+            } else {
+                workspace.padding(.horizontal, Theme.Space.l)
+            }
         }
-        if text.isEmpty, drawing != nil { input = .handwrite }
+        .frame(maxWidth: focusMode ? 820 : Theme.readableWidth)
+        .frame(maxWidth: .infinity)
+        .nightBackground()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar }
+        .onAppear(perform: loadOnce)
+        .onChange(of: blocks) { _, _ in blocksChanged() }
+        .onDisappear {
+            saveTask?.cancel()
+            saveDraftNow()
+        }
+        .alert("Nothing written yet", isPresented: $showingEmptyNotice) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Add text or handwriting to finish this day.")
+        }
+        .confirmationDialog("Remove this drawing?", isPresented: Binding(get: { removing != nil },
+                                                                         set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button("Remove drawing", role: .destructive) {
+                if let id = removing { remove(id) }
+                removing = nil
+            }
+        }
     }
 
-    private func saveDraft() {
+    // MARK: Reference (the card)
+
+    private var reference: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            ForEach(cardItems, id: \.id) { item in
+                PromptCard(item: item, role: day.map { game.roleLabel($0) } ?? "Restoration")
+            }
+            if let entry {
+                let shown = game.shownRevision(for: entry)
+                if shown.conflictHeads.count > 1 {
+                    ConflictBanner(entry: entry, heads: shown.conflictHeads)
+                }
+            }
+            Text("Drafts stay on this device until you finish. Finish saves a new version to your journal; earlier versions are kept.")
+                .font(.footnote)
+                .foregroundStyle(Theme.mist)
+                .accessibilityIdentifier("draft_notice")
+        }
+    }
+
+    // MARK: Workspace
+
+    private var workspace: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Space.l) {
+                    if sizeClass != .regular && !focusMode {
+                        DisclosureGroup(isExpanded: $showsCard) {
+                            reference.padding(.top, Theme.Space.s)
+                        } label: {
+                            Text("Tonight's card").font(.headline).foregroundStyle(Theme.gold)
+                        }
+                        .tint(Theme.gold)
+                    }
+                    sheet
+                    Button("Save & close") { saveAndClose() }
+                        .buttonStyle(OutlineButtonStyle())
+                        .accessibilityIdentifier("save_and_close")
+                }
+                .padding(.vertical, Theme.Space.l)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: blocks.count) { old, new in
+                if new > old, let last = blocks.last {
+                    withAnimation { proxy.scrollTo(last.id, anchor: .center) }
+                }
+            }
+        }
+    }
+
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.l) {
+            ForEach($blocks) { $block in
+                blockView($block).id(block.id)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.Space.s) {
+                    addButtons
+                    Spacer()
+                    statusLabel
+                }
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    HStack(spacing: Theme.Space.s) { addButtons }
+                    statusLabel
+                }
+            }
+        }
+        .padding(Theme.Space.l)
+        .background(Theme.parchment, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .foregroundStyle(Theme.ink)
+        .environment(\.colorScheme, .light)
+    }
+
+    @ViewBuilder
+    private var addButtons: some View {
+        Button { add(.text("")) } label: { Label("Text", systemImage: "textformat") }
+            .buttonStyle(.bordered)
+            .tint(Theme.teal)
+            .frame(minHeight: Theme.minimumTarget)
+            .accessibilityIdentifier("add_text_block")
+        Button { add(.drawing(Data())) } label: { Label("Draw", systemImage: "pencil.tip") }
+            .buttonStyle(.bordered)
+            .tint(Theme.teal)
+            .frame(minHeight: Theme.minimumTarget)
+            .accessibilityIdentifier("add_drawing_block")
+    }
+
+    private var statusLabel: some View {
+        Text(statusText)
+            .font(.footnote)
+            .foregroundStyle(Theme.inkSoft)
+            .accessibilityIdentifier("save_status")
+    }
+
+    @ViewBuilder
+    private func blockView(_ block: Binding<EditorBlock>) -> some View {
+        let id = block.wrappedValue.id
+        switch block.wrappedValue.content {
+        case .text(let text):
+            TextField("Start writing…", text: Binding(get: { text }, set: { block.wrappedValue.content = .text($0) }),
+                      axis: .vertical)
+                .font(Theme.journal(.title3))
+                .lineLimit(5...)
+                .focused($focusedText, equals: id)
+                .padding(.vertical, Theme.Space.s)
+                .background(alignment: .bottom) { Rectangle().fill(Theme.paperLine).frame(height: 1) }
+                .contextMenu { blockMenu(id) }
+                .accessibilityIdentifier("entry_text")
+        case .drawing(let data):
+            VStack(alignment: .trailing, spacing: Theme.Space.xs) {
+                HandwritingCanvas(drawingData: Binding(get: { data }, set: { block.wrappedValue.content = .drawing($0) }))
+                    .frame(height: 320)
+                    .background(Theme.paperBright, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.paperLine))
+                    .accessibilityLabel("Handwriting area")
+                    .accessibilityIdentifier("entry_canvas")
+                Menu { blockMenu(id) } label: {
+                    Label("Drawing options", systemImage: "ellipsis.circle")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func blockMenu(_ id: EditorBlock.ID) -> some View {
+        let index = blocks.firstIndex { $0.id == id } ?? 0
+        Button("Move up", systemImage: "arrow.up") { move(id, by: -1) }
+            .disabled(index == 0)
+        Button("Move down", systemImage: "arrow.down") { move(id, by: 1) }
+            .disabled(index >= blocks.count - 1)
+        Button("Remove", systemImage: "trash", role: .destructive) { askToRemove(id) }
+            .disabled(blocks.count <= 1)
+    }
+
+    // MARK: Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button { undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                .disabled(undoStack.isEmpty && committed == blocks)
+                .accessibilityIdentifier("undo")
+            Button { redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
+                .disabled(redoStack.isEmpty)
+                .accessibilityIdentifier("redo")
+            Button { withAnimation { focusMode.toggle() } } label: {
+                Label(focusMode ? "Show card" : "Focus",
+                      systemImage: focusMode ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right")
+            }
+            .accessibilityIdentifier("focus_mode")
+            if sizeClass == .regular && !focusMode {
+                Button { withAnimation { showsCard.toggle() } } label: {
+                    Label(showsCard ? "Hide card" : "Show card", systemImage: "sidebar.left")
+                }
+                .accessibilityIdentifier("toggle_card")
+            }
+            Button(isEditingFinished ? "Save" : "Finish entry") { finish() }
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("finish_entry")
+        }
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { focusedText = nil }
+        }
+    }
+
+    // MARK: Editing
+
+    private var statusText: String {
+        switch status {
+        case .unchanged: return isEditingFinished ? "Saved in your journal" : "Not started"
+        case .saving: return "Saving…"
+        case .saved: return "Draft saved on this device"
+        case .failed: return "Couldn't save the draft"
+        }
+    }
+
+    private func loadOnce() {
+        guard !loaded else { return }
+        var initial: [EntryBlock] = []
+        if let entry, let draft = game.draft(for: entry) {
+            initial = draft.blocks
+            status = .saved
+        } else if let entry, case .day = mode, let revision = game.shownRevision(for: entry).revision {
+            initial = revision.blocks
+        }
+        if initial.isEmpty { initial = [.text("")] }
+        applyingHistory = true
+        blocks = initial.map { EditorBlock($0) }
+        committed = blocks
+        loaded = true
+        DispatchQueue.main.async { applyingHistory = false }
+    }
+
+    private func blocksChanged() {
+        guard loaded else { return }
+        if !applyingHistory { scheduleHistorySnapshot() }
+        status = .saving
+        saveTask?.cancel()
+        saveTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled else { return }
+            saveDraftNow()
+        }
+    }
+
+    /// Groups quick edits into one undo step: a snapshot after a short pause.
+    private func scheduleHistorySnapshot() {
+        let before = committed
+        historyTask?.cancel()
+        historyTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled, before != blocks else { return }
+            undoStack.append(before)
+            if undoStack.count > 100 { undoStack.removeFirst() }
+            redoStack.removeAll()
+            committed = blocks
+        }
+    }
+
+    private func commitHistoryNow() {
+        historyTask?.cancel()
+        if committed != blocks {
+            undoStack.append(committed)
+            redoStack.removeAll()
+            committed = blocks
+        }
+    }
+
+    private func undo() {
+        commitHistoryNow()
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(blocks)
+        apply(previous)
+    }
+
+    private func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(blocks)
+        apply(next)
+    }
+
+    private func apply(_ snapshot: [EditorBlock]) {
+        applyingHistory = true
+        blocks = snapshot
+        committed = snapshot
+        DispatchQueue.main.async { applyingHistory = false }
+    }
+
+    private func add(_ content: EntryBlock) {
+        commitHistoryNow()
+        let block = EditorBlock(content)
+        blocks.append(block)
+        commitHistoryNow()
+        if case .text = content { focusedText = block.id }
+    }
+
+    private func move(_ id: EditorBlock.ID, by offset: Int) {
+        guard let index = blocks.firstIndex(where: { $0.id == id }), blocks.indices.contains(index + offset) else { return }
+        commitHistoryNow()
+        blocks.swapAt(index, index + offset)
+        commitHistoryNow()
+    }
+
+    private func askToRemove(_ id: EditorBlock.ID) {
+        guard let index = blocks.firstIndex(where: { $0.id == id }) else { return }
+        if case .drawing(let data) = blocks[index].content, !data.isEmpty {
+            removing = id
+        } else {
+            remove(id)
+        }
+    }
+
+    private func remove(_ id: EditorBlock.ID) {
+        guard blocks.count > 1 else { return }
+        commitHistoryNow()
+        blocks.removeAll { $0.id == id }
+        commitHistoryNow()
+    }
+
+    // MARK: Saving
+
+    private var content: [EntryBlock] { blocks.map(\.content) }
+
+    private func saveDraftNow() {
         guard loaded, let entry else { return }
         let base = game.shownRevision(for: entry).revision
-        if let base, base.text == text, base.drawing == drawing {
-            game.saveDraft(Draft(text: "", drawing: nil, baseRevisionID: nil, updatedAtUTC: game.now), for: entry)
+        if content.trimmed.isEmpty || base?.blocks == content.trimmed {
+            game.saveDraft(Draft(blocks: [], baseRevisionID: nil, updatedAtUTC: game.now), for: entry)
+            status = .unchanged
             return
         }
-        game.saveDraft(Draft(text: text, drawing: drawing, baseRevisionID: base?.id, updatedAtUTC: game.now), for: entry)
+        game.saveDraft(Draft(blocks: content, baseRevisionID: base?.id, updatedAtUTC: game.now), for: entry)
+        status = game.lastError == nil ? .saved : .failed
+    }
+
+    private func saveAndClose() {
+        saveTask?.cancel()
+        saveDraftNow()
+        dismiss()
     }
 
     private func finish() {
-        let drawingToSave = (drawing?.isEmpty ?? true) ? nil : drawing
+        guard !content.trimmed.isEmpty else {
+            showingEmptyNotice = true
+            return
+        }
+        saveTask?.cancel()
         switch mode {
         case .day(let day):
-            if isCompleted, let entry {
-                let card = game.shownRevision(for: entry).revision?.card
-                game.saveEdit(entry: entry, day: day, text: text, drawing: drawingToSave, card: card)
+            if isEditingFinished, let entry {
+                game.saveEdit(entry: entry, day: day, blocks: content, card: game.shownRevision(for: entry).revision?.card)
             } else {
-                game.finish(day: day, text: text, drawing: drawingToSave)
+                game.finish(day: day, blocks: content)
             }
         case .rewrite(let day):
-            game.resolveReplay(day: day, keep: false, text: text, drawing: drawingToSave)
+            game.resolveReplay(day: day, keep: false, blocks: content)
         case .restoration:
-            game.completeRestoration(text: text, drawing: drawingToSave)
+            game.completeRestoration(blocks: content)
         }
+        loaded = false   // the draft is gone; don't save it again on disappear
         dismiss()
     }
 }
 
-/// Two devices changed the same entry offline: the player picks which to keep.
+/// Two devices changed the same entry offline: the player chooses which version
+/// appears first. Both stay in the entry's history.
 struct ConflictBanner: View {
     @Environment(GameModel.self) private var game
     let entry: EntryID
     let heads: [StoredRevision]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("This entry has two versions").font(.headline).foregroundStyle(Theme.gold)
-            Text("It was changed on two devices before they synced. Choose the one to keep; the other stays in its history.")
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            Text("Two versions of this entry").font(.headline).foregroundStyle(Theme.gold)
+            Text("It was changed on two devices before they synced. Both copies are safe. Choose which appears first.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.mist)
             ForEach(heads) { head in
                 ParchmentCard {
                     Text(head.createdAtUTC.formatted(date: .abbreviated, time: .shortened))
-                        .font(.caption).foregroundStyle(Theme.ink.opacity(0.6))
-                    EntryPreview(revision: head)
-                    Button("Keep this version") { game.resolveConflict(entry: entry, heads: heads, keep: head.id) }
-                        .buttonStyle(.borderedProminent)
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkSoft)
+                    EntryBlocksView(blocks: head.blocks, lineLimit: 6)
+                    Button("Show this version first") { game.resolveConflict(entry: entry, heads: heads, keep: head.id) }
+                        .buttonStyle(TealButtonStyle())
                 }
             }
         }
@@ -187,9 +477,32 @@ struct ConflictBanner: View {
     }
 }
 
-/// PencilKit canvas bound to drawing data.
+/// Read-only rendering of an entry's blocks.
+struct EntryBlocksView: View {
+    let blocks: [EntryBlock]
+    var lineLimit: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .text(let text):
+                    Text(text)
+                        .font(Theme.journal())
+                        .lineLimit(lineLimit)
+                        .fixedSize(horizontal: false, vertical: true)
+                case .drawing(let data):
+                    DrawingImage(data: data).frame(maxHeight: lineLimit == nil ? 420 : 160)
+                }
+            }
+        }
+    }
+}
+
+/// PencilKit canvas bound to drawing data. The tool picker appears while the
+/// canvas is in use; Apple Pencil and fingers both draw.
 struct HandwritingCanvas: UIViewRepresentable {
-    @Binding var drawingData: Data?
+    @Binding var drawingData: Data
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -197,25 +510,21 @@ struct HandwritingCanvas: UIViewRepresentable {
         let canvas = PKCanvasView()
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
+        canvas.drawingPolicy = .anyInput
         // Ink stays dark on parchment; in dark mode PencilKit would invert it.
         canvas.overrideUserInterfaceStyle = .light
-        canvas.drawingPolicy = .anyInput
-        canvas.tool = PKInkingTool(.pen, color: UIColor(red: 0.16, green: 0.13, blue: 0.09, alpha: 1), width: 3)
-        if let data = drawingData, let drawing = try? PKDrawing(data: data) { canvas.drawing = drawing }
+        canvas.tool = PKInkingTool(.pen, color: UIColor(red: 0.15, green: 0.2, blue: 0.32, alpha: 1), width: 3)
+        if !drawingData.isEmpty, let drawing = try? PKDrawing(data: drawingData) { canvas.drawing = drawing }
         canvas.delegate = context.coordinator
         context.coordinator.toolPicker.addObserver(canvas)
-        DispatchQueue.main.async {
-            context.coordinator.toolPicker.setVisible(true, forFirstResponder: canvas)
-            canvas.becomeFirstResponder()
-        }
         return canvas
     }
 
     func updateUIView(_ canvas: PKCanvasView, context: Context) {
         context.coordinator.parent = self
-        let current = canvas.drawing.dataRepresentation()
-        if let data = drawingData, data != current, let drawing = try? PKDrawing(data: data) {
-            canvas.drawing = drawing
+        let current = canvas.drawing.strokes.isEmpty ? Data() : canvas.drawing.dataRepresentation()
+        if drawingData != current {
+            canvas.drawing = (try? PKDrawing(data: drawingData)) ?? PKDrawing()
         }
     }
 
@@ -230,8 +539,13 @@ struct HandwritingCanvas: UIViewRepresentable {
 
         init(_ parent: HandwritingCanvas) { self.parent = parent }
 
+        func canvasViewDidBeginUsingTool(_ canvas: PKCanvasView) {
+            toolPicker.setVisible(true, forFirstResponder: canvas)
+            canvas.becomeFirstResponder()
+        }
+
         func canvasViewDrawingDidChange(_ canvas: PKCanvasView) {
-            let data = canvas.drawing.strokes.isEmpty ? nil : canvas.drawing.dataRepresentation()
+            let data = canvas.drawing.strokes.isEmpty ? Data() : canvas.drawing.dataRepresentation()
             if data != parent.drawingData { parent.drawingData = data }
         }
     }
@@ -242,12 +556,11 @@ struct DrawingImage: View {
     let data: Data
 
     var body: some View {
-        if let drawing = try? PKDrawing(data: data), !drawing.bounds.isEmpty {
-            let bounds = drawing.bounds.insetBy(dx: -8, dy: -8)
-            Image(uiImage: render(drawing, bounds))
+        if !data.isEmpty, let drawing = try? PKDrawing(data: data), !drawing.bounds.isEmpty {
+            Image(uiImage: render(drawing, drawing.bounds.insetBy(dx: -8, dy: -8)))
                 .resizable()
                 .scaledToFit()
-                .accessibilityLabel("Handwritten entry")
+                .accessibilityLabel("Handwritten section")
         }
     }
 

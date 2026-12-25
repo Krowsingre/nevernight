@@ -200,3 +200,36 @@ final class YearEndTests: XCTestCase {
         XCTAssertEqual(sim.state("phone").integrityErrors, [])
     }
 }
+
+final class ProgressStatsTests: XCTestCase {
+    func testLongestStreakYearEndAndWrittenAhead() throws {
+        var sim = Simulation()
+        try sim.playOnTime("phone", days: [1, 2, 3, 5, 6])
+        var present = sim.present("phone", realDay: 7)
+        XCTAssertEqual(present.longestStreak, 3)
+        XCTAssertEqual(present.streak, 2)
+        XCTAssertEqual(present.projectedYearEnd, sim.startDate.adding(days: 365))
+        try sim.rewind("phone", realDay: 7)                 // back to Day 4
+        present = sim.present("phone", realDay: 7)
+        XCTAssertEqual(present.writtenAheadDays, [5, 6])
+        XCTAssertEqual(present.projectedYearEnd, sim.startDate.adding(days: 368))
+    }
+
+    /// RG-6: a merged request carries the confirmed and actual destinations.
+    func testReconciliationNoticeForAMergedRewind() throws {
+        var sim = Simulation(devices: ["phone", "tablet"])
+        try sim.playOnTime("phone", days: [1, 2, 4, 6])
+        sim.sync("phone", "tablet")
+        try sim.complete("phone", day: 3, realDay: 7)
+        try sim.rewind("phone", realDay: 7)     // to Day 5
+        try sim.rewind("tablet", realDay: 7)    // to Day 3
+        sim.sync("phone", "tablet")
+        let state = sim.state("phone")
+        let notices = Engine.reconciliations(state, device: sim.factories["phone"]!.deviceID)
+            + Engine.reconciliations(state, device: sim.factories["tablet"]!.deviceID)
+        XCTAssertEqual(notices.count, 1)
+        let notice = notices[0]
+        XCTAssertNotEqual(notice.confirmedDestination, notice.actualDestination)
+        XCTAssertEqual(notice.usesLeft, 5)
+    }
+}

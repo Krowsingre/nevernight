@@ -1,6 +1,30 @@
 import EverlightCore
 import Foundation
 
+/// One section of an entry: typed text or handwriting (PencilKit drawing data).
+/// An entry is a sequence of blocks, so typing and handwriting can alternate.
+enum EntryBlock: Codable, Hashable, Sendable {
+    case text(String)
+    case drawing(Data)
+
+    var isEmpty: Bool {
+        switch self {
+        case .text(let text): return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .drawing(let data): return data.isEmpty
+        }
+    }
+}
+
+extension Array where Element == EntryBlock {
+    /// The blocks worth saving: empty text and empty drawings removed.
+    var trimmed: [EntryBlock] { filter { !$0.isEmpty } }
+    var plainText: String {
+        compactMap { if case .text(let text) = $0 { return text } else { return nil } }
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+    var hasDrawing: Bool { contains { if case .drawing(let data) = $0 { return !data.isEmpty } else { return false } } }
+}
+
 /// One saved version of an entry's writing (STATE_MODEL §5.1). Immutable once
 /// written; edits create a new revision whose parent is the one edited.
 struct StoredRevision: Codable, Hashable, Identifiable, Sendable {
@@ -11,24 +35,28 @@ struct StoredRevision: Codable, Hashable, Identifiable, Sendable {
     let parentIDs: [RevisionID]
     let hlc: HLC
     let deviceID: DeviceID
-    let text: String
-    /// PencilKit drawing data, if the player wrote by hand.
-    let drawing: Data?
+    /// The writing: typed and handwritten blocks in order.
+    let blocks: [EntryBlock]
     /// The card pasted next to the entry, as it read when the entry was written.
     let card: ContentRef?
     let createdAtUTC: Date
 
     var node: RevisionNode { RevisionNode(id: id, parentIDs: parentIDs, hlc: hlc) }
+    var plainText: String { blocks.plainText }
+
+    func withBlocks(_ blocks: [EntryBlock]) -> StoredRevision {
+        StoredRevision(id: id, entryID: entryID, gameDay: gameDay, parentIDs: parentIDs, hlc: hlc, deviceID: deviceID,
+                       blocks: blocks, card: card, createdAtUTC: createdAtUTC)
+    }
 }
 
 /// Unfinished writing. Device-only and never synced (DECISIONS D26).
 struct Draft: Codable, Hashable, Sendable {
-    var text: String
-    var drawing: Data?
+    var blocks: [EntryBlock]
     var baseRevisionID: RevisionID?
     var updatedAtUTC: Date
 
-    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (drawing?.isEmpty ?? true) }
+    var isEmpty: Bool { blocks.trimmed.isEmpty }
 }
 
 /// The synced journal: every event and every revision. Union-merged, never edited.

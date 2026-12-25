@@ -66,6 +66,14 @@ public struct RewindPreview: Hashable, Sendable {
 }
 
 /// The derived state placed on today's calendar.
+public struct RewindReconciliation: Hashable, Sendable {
+    public let rewindID: EventID
+    public let confirmedDestination: Int
+    public let actualDestination: Int
+    public let yearEnd: LocalDate
+    public let usesLeft: Int
+}
+
 public struct PresentState: Sendable {
     public let today: LocalDate
     public let realDayIndex: Int
@@ -79,6 +87,13 @@ public struct PresentState: Sendable {
     public let eligibleDayCount: Int
     public let eligibleLeadCount: Int
     public let currentLeadCount: Int
+    /// The longest run of consecutive streak dates so far.
+    public let longestStreak: Int
+    /// Days already written that lie ahead of today because of a rewind; they
+    /// come round again as replays (STATE_MODEL §6.2).
+    public let writtenAheadDays: [Int]
+    /// The real date of Day 366 on the current timeline.
+    public let projectedYearEnd: LocalDate
     /// nil while the counts are inconsistent (an integrity error).
     public let ending: Ending?
 }
@@ -234,6 +249,22 @@ public enum Engine {
         return state
     }
 
+    /// Rewinds this device confirmed that were merged into another device's
+    /// concurrent rewind: the data for the reconciliation notice (correction 6, RG-6).
+    public static func reconciliations(_ state: DerivedState, device: DeviceID,
+                                       rules: RulesConfig = .v1) -> [RewindReconciliation] {
+        guard let parameters = state.parameters else { return [] }
+        let canonicalByID = Dictionary(uniqueKeysWithValues: state.canonicalRewinds.map { ($0.id, $0) })
+        return state.rewinds.filter { !$0.isCanonical && $0.deviceID == device }.compactMap { merged in
+            guard let canonical = canonicalByID[merged.canonicalID] else { return nil }
+            return RewindReconciliation(
+                rewindID: merged.id, confirmedDestination: merged.facts.destinationGameDay,
+                actualDestination: canonical.facts.destinationGameDay,
+                yearEnd: parameters.startLocalDate.adding(days: rules.yearLength - 1 + state.totalOffset),
+                usesLeft: max(0, rules.maximumRewinds - state.rewindUses))
+        }
+    }
+
     /// Places derived state on today's calendar.
     public static func present(_ state: DerivedState, today: LocalDate, schedule: Schedule,
                                rules: RulesConfig = .v1) -> PresentState? {
@@ -271,6 +302,17 @@ public enum Engine {
                                     destinationGameDay: destination, daysRewound: gameDayNow - destination,
                                     usesLeftAfter: max(0, rules.maximumRewinds - uses - 1))
 
+        var longest = 0
+        var run = 0
+        var previous: LocalDate?
+        for date in state.streakDates.sorted() {
+            run = (previous.map { LocalDate.daysBetween($0, date) == 1 } ?? false) ? run + 1 : 1
+            longest = max(longest, run)
+            previous = date
+        }
+        let ahead = state.completedDays.filter { $0 > gameDayNow && $0 <= rules.yearLength }.sorted()
+        let yearEnd = parameters.startLocalDate.adding(days: rules.yearLength - 1 + state.totalOffset)
+
         let eligibleLeads = state.eligibleDays.intersection(schedule.leadDays).count
         let ending = try? EndingRules.resolve(eligibleDays: state.eligibleDays.count, eligibleLeads: eligibleLeads, rules: rules)
 
@@ -279,6 +321,7 @@ public enum Engine {
                             playCounter: state.playDates.count, rewindPreview: preview,
                             eligibleDayCount: state.eligibleDays.count, eligibleLeadCount: eligibleLeads,
                             currentLeadCount: state.completedDays.intersection(schedule.leadDays).count,
+                            longestStreak: longest, writtenAheadDays: ahead, projectedYearEnd: yearEnd,
                             ending: ending)
     }
 }

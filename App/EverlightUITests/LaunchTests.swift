@@ -42,13 +42,13 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["today_card"].exists, "tonight's card is shown")
 
         app.buttons["write_tonight"].tap()
-        let editor = app.textViews["entry_text"]
+        let editor = app.descendants(matching: .any)["entry_text"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         editor.tap()
         editor.typeText("The road began at dusk.")
         app.buttons["finish_entry"].tap()
 
-        XCTAssertTrue(app.buttons["edit_tonight"].waitForExistence(timeout: 10), "Tonight shows the finished entry")
+        XCTAssertTrue(app.buttons["read_tonight"].waitForExistence(timeout: 10), "Today shows the finished entry")
 
         app.buttons["Journal"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["journal_row_1"].waitForExistence(timeout: 10))
