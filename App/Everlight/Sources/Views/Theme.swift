@@ -67,7 +67,9 @@ struct TagText: View {
     var color: Color = Theme.gold
 
     var body: some View {
+        // Wraps rather than truncating, at any width and text size.
         Text(text.uppercased()).font(Theme.tag).tracking(1.6).foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
