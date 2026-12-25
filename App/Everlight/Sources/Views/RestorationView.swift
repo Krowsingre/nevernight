@@ -8,13 +8,16 @@ import SwiftUI
 struct RestorationView: View {
     @Environment(GameModel.self) private var game
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Two columns on wide screens, one at accessibility text sizes.
+    private var twoColumns: Bool { sizeClass == .regular && !typeSize.isAccessibilitySize }
     @State private var selectedLead: Lead?
 
     var body: some View {
         ScrollView {
             if let present = game.present {
                 Group {
-                    if sizeClass == .regular {
+                    if twoColumns {
                         HStack(alignment: .top, spacing: Theme.Space.xxl) {
                             picture(present).frame(maxWidth: .infinity)
                             history(present).frame(maxWidth: 400)

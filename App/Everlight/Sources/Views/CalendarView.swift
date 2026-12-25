@@ -7,6 +7,9 @@ struct CalendarView: View {
     @Environment(GameModel.self) private var game
     @Environment(Navigator.self) private var navigator
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Two columns on wide screens, one at accessibility text sizes.
+    private var twoColumns: Bool { sizeClass == .regular && !typeSize.isAccessibilitySize }
     @State private var monthIndex: Int?
     @State private var showingRewind = false
 
@@ -15,10 +18,10 @@ struct CalendarView: View {
             if let pack = game.pack, let present = game.present {
                 let month = monthIndex ?? currentMonth(present)
                 Group {
-                    if sizeClass == .regular {
+                    if twoColumns {
                         HStack(alignment: .top, spacing: Theme.Space.xxl) {
                             monthGrid(pack, month: month, present: present).frame(maxWidth: .infinity)
-                            sidePanel(present).frame(maxWidth: 380)
+                            sidePanel(present).frame(maxWidth: 320)
                         }
                     } else {
                         VStack(alignment: .leading, spacing: Theme.Space.xl) {
@@ -27,7 +30,7 @@ struct CalendarView: View {
                         }
                     }
                 }
-                .padding(Theme.Space.xl)
+                .padding(twoColumns ? Theme.Space.xl : Theme.Space.l)
                 .readableColumn()
             }
         }
@@ -53,7 +56,7 @@ struct CalendarView: View {
 
     private func monthGrid(_ pack: ContentPack, month: Int, present: PresentState) -> some View {
         let info = pack.calendar.months[month]
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 5), count: 7)
+        let columns = Array(repeating: GridItem(.flexible(minimum: Theme.minimumTarget), spacing: 4), count: 7)
         return VStack(alignment: .leading, spacing: Theme.Space.m) {
             HStack {
                 Button { monthIndex = max(0, month - 1) } label: {
@@ -74,7 +77,7 @@ struct CalendarView: View {
                 .disabled(month == pack.calendar.months.count - 1)
                 .accessibilityLabel("Next month")
             }
-            LazyVGrid(columns: columns, spacing: 5) {
+            LazyVGrid(columns: columns, spacing: 4) {
                 ForEach(1...info.length, id: \.self) { dayOfMonth in
                     if let day = pack.calendar.gameDay(monthIndex: month, day: dayOfMonth) {
                         DayCell(day: day, dayOfMonth: dayOfMonth, present: present)

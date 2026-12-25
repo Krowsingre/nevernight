@@ -7,6 +7,9 @@ struct TodayView: View {
     @Environment(GameModel.self) private var game
     @Environment(Navigator.self) private var navigator
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Two columns on wide screens, one at accessibility text sizes.
+    private var twoColumns: Bool { sizeClass == .regular && !typeSize.isAccessibilitySize }
 
     var body: some View {
         ScrollView {
@@ -15,7 +18,7 @@ struct TodayView: View {
                     TodayHero(present: present)
                     if present.yearConcluded {
                         yearComplete
-                    } else if sizeClass == .regular {
+                    } else if twoColumns {
                         HStack(alignment: .top, spacing: Theme.Space.xxl) {
                             tonight(present).frame(maxWidth: .infinity)
                             context(present).frame(maxWidth: 380)
@@ -144,17 +147,9 @@ struct TodayHero: View {
                 Text(present.yearConcluded ? "The year is complete" : "Day \(day) of 366")
                     .font(Theme.display())
                     .accessibilityIdentifier("today_day_label")
-                HStack(spacing: Theme.Space.m) {
-                    Text(status).font(.subheadline).foregroundStyle(Theme.parchment.opacity(0.9))
-                    if present.streak > 0 {
-                        Label("\(present.streak)-night streak", systemImage: "flame")
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, Theme.Space.s)
-                            .padding(.vertical, 3)
-                            .background(Theme.midnight.opacity(0.55), in: Capsule())
-                            .foregroundStyle(Theme.gold)
-                            .accessibilityIdentifier("today_streak")
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.Space.m) { statusText; streakChip }
+                    VStack(alignment: .leading, spacing: Theme.Space.xs) { statusText; streakChip }
                 }
             }
             .padding(Theme.Space.xl)
@@ -162,6 +157,24 @@ struct TodayHero: View {
         .frame(minHeight: sizeClass == .regular ? 230 : 185)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero))
         .accessibilityElement(children: .contain)
+    }
+
+    private var statusText: some View {
+        Text(status).font(.subheadline).foregroundStyle(Theme.parchment.opacity(0.9))
+    }
+
+    @ViewBuilder
+    private var streakChip: some View {
+        if present.streak > 0 {
+            Label("\(present.streak)-night streak", systemImage: "flame")
+                .font(.caption.weight(.medium))
+                .lineLimit(1)
+                .padding(.horizontal, Theme.Space.s)
+                .padding(.vertical, 3)
+                .background(Theme.midnight.opacity(0.55), in: Capsule())
+                .foregroundStyle(Theme.gold)
+                .accessibilityIdentifier("today_streak")
+        }
     }
 
     private var status: String {

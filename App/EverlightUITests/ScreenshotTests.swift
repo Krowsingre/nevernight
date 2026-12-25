@@ -89,22 +89,31 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    /// Every hittable button on the main screens is at least 44 × 44 points.
+    /// Every hittable button the app draws on the main screens is at least
+    /// 44 × 44 points. System bars (navigation, tab and sidebar controls) are
+    /// excluded: UIKit gives their items a 44-point touch area beyond the
+    /// frame it reports.
     func testTargetsAreAtLeast44Points() {
         let app = launch()
         XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
         var small: [String] = []
+        var systemCount = 0
         for tab in ["Today", "Journal", "Calendar", "Restoration"] {
             app.buttons[tab].firstMatch.tap()
             sleep(1)
+            let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex).map(\.frame)
             for button in app.buttons.allElementsBoundByIndex where button.isHittable {
                 let frame = button.frame
+                if bars.contains(where: { $0.intersects(frame) }) {
+                    systemCount += 1
+                    continue
+                }
                 if frame.width < 43.5 || frame.height < 43.5 {
                     small.append("\(tab): \(button.label.isEmpty ? button.identifier : button.label) \(Int(frame.width))×\(Int(frame.height))")
                 }
             }
         }
-        print("Targets under 44 points: \(small.count)")
+        print("System bar items skipped: \(systemCount). Targets under 44 points: \(small.count)")
         small.forEach { print("  \($0)") }
         XCTAssertTrue(small.count <= 0, "Targets under 44 points:\n" + small.joined(separator: "\n"))
     }

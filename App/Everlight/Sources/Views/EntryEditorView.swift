@@ -30,6 +30,7 @@ struct EntryEditorView: View {
     @Environment(GameModel.self) private var game
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     let mode: Mode
 
     @State private var blocks: [EditorBlock] = []
@@ -174,20 +175,16 @@ struct EntryEditorView: View {
 
     private var sheet: some View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
+            sheetHeader
             ForEach($blocks) { $block in
                 blockView($block).id(block.id)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.Space.s) {
-                    addButtons
-                    Spacer()
-                    statusLabel
-                }
-                VStack(alignment: .leading, spacing: Theme.Space.s) {
-                    HStack(spacing: Theme.Space.s) { addButtons }
-                    statusLabel
-                }
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.Space.s) { addButtons }
+            } else {
+                HStack(spacing: Theme.Space.s) { addButtons }
             }
+            statusLabel
         }
         .padding(Theme.Space.l)
         .background(Theme.parchment, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
@@ -195,17 +192,40 @@ struct EntryEditorView: View {
         .environment(\.colorScheme, .light)
     }
 
+    /// Focus and the card toggle sit on the writing sheet, as in Design III, so
+    /// they never fold into a toolbar overflow menu.
+    private var sheetHeader: some View {
+        HStack(spacing: Theme.Space.s) {
+            Button { withAnimation { focusMode.toggle() } } label: {
+                Label(focusMode ? "Show card" : "Focus",
+                      systemImage: focusMode ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right")
+                    .frame(minHeight: Theme.minimumTarget)
+            }
+            .accessibilityIdentifier("focus_mode")
+            if sizeClass == .regular && !focusMode {
+                Button { withAnimation { showsCard.toggle() } } label: {
+                    Label(showsCard ? "Hide card" : "Show card", systemImage: "sidebar.left")
+                        .frame(minHeight: Theme.minimumTarget)
+                }
+                .accessibilityIdentifier("toggle_card")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.subheadline.weight(.medium))
+        .tint(Theme.teal)
+    }
+
     @ViewBuilder
     private var addButtons: some View {
         Button { add(.text("")) } label: { Label("Text", systemImage: "textformat") }
             .buttonStyle(.bordered)
+            .controlSize(.large)
             .tint(Theme.teal)
-            .frame(minHeight: Theme.minimumTarget)
             .accessibilityIdentifier("add_text_block")
         Button { add(.drawing(Data())) } label: { Label("Draw", systemImage: "pencil.tip") }
             .buttonStyle(.bordered)
+            .controlSize(.large)
             .tint(Theme.teal)
-            .frame(minHeight: Theme.minimumTarget)
             .accessibilityIdentifier("add_drawing_block")
     }
 
@@ -269,17 +289,8 @@ struct EntryEditorView: View {
             Button { redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
                 .disabled(redoStack.isEmpty)
                 .accessibilityIdentifier("redo")
-            Button { withAnimation { focusMode.toggle() } } label: {
-                Label(focusMode ? "Show card" : "Focus",
-                      systemImage: focusMode ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right")
-            }
-            .accessibilityIdentifier("focus_mode")
-            if sizeClass == .regular && !focusMode {
-                Button { withAnimation { showsCard.toggle() } } label: {
-                    Label(showsCard ? "Hide card" : "Show card", systemImage: "sidebar.left")
-                }
-                .accessibilityIdentifier("toggle_card")
-            }
+        }
+        ToolbarItem(placement: .confirmationAction) {
             Button(isEditingFinished ? "Save" : "Finish entry") { finish() }
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("finish_entry")

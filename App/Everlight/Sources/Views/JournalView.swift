@@ -16,10 +16,24 @@ struct JournalView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
                 notices
-                Picker("Show", selection: $filter) {
-                    ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Space.s) {
+                        ForEach(Filter.allCases) { option in
+                            Button { filter = option } label: {
+                                Text(option.rawValue)
+                                    .font(.subheadline.weight(.medium))
+                                    .padding(.horizontal, Theme.Space.l)
+                                    .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
+                                    .background(filter == option ? Theme.gold.opacity(0.15) : .clear,
+                                                in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+                                    .foregroundStyle(filter == option ? Theme.gold : Theme.mist)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(filter == option ? .isSelected : [])
+                        }
+                    }
                 }
-                .pickerStyle(.segmented)
                 .accessibilityIdentifier("journal_filter")
                 LazyVStack(alignment: .leading, spacing: 0) {
                     let days = matchingDays
@@ -57,8 +71,7 @@ struct JournalView: View {
                       : "\(conflicts.count) entries have two versions",
                       detail: "Both copies are safe. Choose which appears first.") {
                 ForEach(conflicts, id: \.self) { day in
-                    NavigationLink("Review Day \(day)") { EntryReaderView(day: day) }
-                        .frame(minHeight: Theme.minimumTarget)
+                    NavigationLink { EntryReaderView(day: day) } label: { LinkLabel(title: "Review Day \(day)") }
                 }
             }
             .accessibilityIdentifier("conflict_notice")

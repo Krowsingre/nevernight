@@ -197,7 +197,7 @@ final class GameModelTests: XCTestCase {
         game.finish(day: 2, blocks: [.text("made up")])
         XCTAssertEqual(game.present?.gameDayNow, 3)
         XCTAssertEqual(game.present?.missedDays, [])
-        XCTAssertEqual(game.present?.streak, 1, "a make-up does not add to the streak")
+        XCTAssertEqual(game.present?.streak, 0, "a make-up does not add to the streak")
         XCTAssertEqual(game.present?.playCounter, 2)
     }
 

@@ -28,6 +28,11 @@ final class LaunchTests: XCTestCase {
         expectation(for: enabled, evaluatedWith: preview)
         waitForExpectations(timeout: 10)
         preview.tap()
+        sleep(5)
+        let debug = XCTAttachment(screenshot: app.screenshot())
+        debug.name = (UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") + "-zz-diagnostics-after-preview"
+        debug.lifetime = .keepAlways
+        add(debug)
         XCTAssertTrue(app.navigationBars["Report preview"].waitForExistence(timeout: 60))
     }
 
