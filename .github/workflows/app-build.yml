@@ -1,4 +1,5 @@
 # Builds the Debug configuration for iPhone and iPad simulators and runs the app
+# (one device per job; jobs that get no macOS runner are cancelled by GitHub)
 # and UI tests. No signing (plan §2.4).
 name: app-build
 
