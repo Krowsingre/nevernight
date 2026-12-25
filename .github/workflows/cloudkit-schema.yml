@@ -19,7 +19,7 @@ on:
           - iCloud.com.krowsingre.everlight
 
 env:
-  XCODE_VERSION: "latest-stable"
+  XCODE_VERSION: "26.3"
   SCHEMA_FILE: CloudKit/schema/everlight-candidate.ckdb
 
 jobs:

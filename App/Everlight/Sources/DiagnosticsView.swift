@@ -8,7 +8,7 @@ struct DiagnosticsView: View {
 
     var body: some View {
         List {
-            Section("Startup diagnostics") {
+            Section {
                 if let report = model.diagnostics {
                     ForEach(report.entries) { entry in
                         HStack(alignment: .firstTextBaseline) {
@@ -23,6 +23,9 @@ struct DiagnosticsView: View {
                 } else {
                     ProgressView("Running diagnostics…")
                 }
+            } header: {
+                Text("Startup diagnostics")
+                    .accessibilityIdentifier("startup_diagnostics_header")
             }
             Section {
                 Button("Preview diagnostic report") {

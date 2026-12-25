@@ -15,8 +15,8 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["beta_badge"].exists, "Debug builds show the Beta badge")
 
         app.buttons["open_diagnostics"].tap()
-        XCTAssertTrue(app.staticTexts["Startup diagnostics"].waitForExistence(timeout: 10)
-            || app.staticTexts["STARTUP DIAGNOSTICS"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Diagnostics"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["startup_diagnostics_header"].waitForExistence(timeout: 10))
 
         let preview = app.buttons["preview_report"]
         XCTAssertTrue(preview.waitForExistence(timeout: 10))

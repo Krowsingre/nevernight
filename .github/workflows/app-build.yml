@@ -12,8 +12,7 @@ on:
 
 env:
   XCODEGEN_VERSION: "2.42.0"
-  # Recorded by the first run in the Tool versions step, then pinned here.
-  XCODE_VERSION: "latest-stable"
+  XCODE_VERSION: "26.3"
 
 jobs:
   checks:

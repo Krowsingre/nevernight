@@ -22,7 +22,7 @@ on:
 
 env:
   XCODEGEN_VERSION: "2.42.0"
-  XCODE_VERSION: "latest-stable"
+  XCODE_VERSION: "26.3"
   BUNDLE_ID: com.krowsingre.everlight
 
 jobs:
