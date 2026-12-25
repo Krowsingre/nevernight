@@ -38,7 +38,7 @@ struct JournalView: View {
                 if showsRestorationRow {
                     NavigationLink { EntryReaderView(restoration: ()) } label: {
                         ItemRow(symbol: "diamond", title: "The restoration",
-                                subtitle: restorationSubtitle)
+                                subtitle: restorationSubtitle, previewLines: 2)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("journal_row_restoration")
@@ -176,7 +176,7 @@ struct JournalView: View {
         }
         let symbol = draft != nil && !game.state.completedDays.contains(day) ? "pencil"
             : (game.state.completedDays.contains(day) ? specialSymbol(game.dayType(day)) : "pencil.line")
-        return ItemRow(symbol: symbol, title: "Day \(day) · \(game.roleLabel(day))", subtitle: subtitle)
+        return ItemRow(symbol: symbol, title: "Day \(day) · \(game.roleLabel(day))", subtitle: subtitle, previewLines: 2)
     }
 }
 

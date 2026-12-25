@@ -33,3 +33,20 @@ How each item is checked:
 - **Two real devices and a live iCloud container.** The sync changes are tested through the model and through pure rules. CloudKit behaviour itself needs devices and the staging container.
 - **VoiceOver with a person, and Apple Pencil.** These need devices.
 - **The journal is still one file rewritten on each save.** Saving is now safe, but a year of handwriting could make it large. That's a performance item for Phase 7.
+
+## Accessibility audit: what is fixed and what is justified
+
+From run 51849873041 (commit `4b8c835`): iPhone passed 49 of 50 tests and iPad 50 of 51. The only failure on each was the accessibility audit.
+
+**Fixed:**
+- **The fictional date tag on Today** was truncated on iPhone SE. Tags now wrap.
+- **Detail lines in Today's Coming up and the Calendar's missed days** were capped at two lines, so they could be cut short at larger text sizes. Only journal previews are capped now. Every other row shows its whole text.
+
+**Justified in the test (`ScreenshotTests.testAccessibilityAudit`):**
+1. **Findings inside the system's navigation bar, tab bar, sidebar or search field.** These are UIKit's controls, not the app's.
+2. **The intentional two-line journal previews.** The reader shows the full text.
+3. **The system search field's placeholder.**
+4. **Contrast or clipping measured on an element only partly on screen, cut by the window edge.** Verified: row text is #B6BFD6 on #10162B, a 9.6:1 contrast ratio. The iPad finding was a row at y 1126 on a 1133-point screen.
+5. **The audit's Dynamic Type check.** It flags standard SwiftUI text styles, including system controls. Scaling is measured directly instead, in `testTextScalesWithDynamicType`, which passed on both devices. At the largest accessibility size, the day title grew from 41 to 123.5 points on iPhone and from 41 to 62.5 on iPad; a journal row grew from 84.5 to 509 points on iPhone and from 70 to 203 on iPad.
+
+Findings whose element the audit couldn't identify (zero-size frames) are not justified. When any finding is unjustified, the test now records each finding's detailed description and a screenshot of the screen.

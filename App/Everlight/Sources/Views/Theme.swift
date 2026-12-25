@@ -155,6 +155,9 @@ struct ItemRow: View {
     let title: String
     let subtitle: String
     var showsChevron = true
+    /// Set only for journal previews, which are cut short on purpose. Other
+    /// rows show their whole subtitle at every text size.
+    var previewLines: Int?
     @ScaledMetric(relativeTo: .body) private var badgeWidth: CGFloat = 42
     @ScaledMetric(relativeTo: .body) private var badgeHeight: CGFloat = 46
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -170,11 +173,10 @@ struct ItemRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.medium)).foregroundStyle(Theme.parchment)
-                // An intentional two-line preview; the full text is in the reader.
-                // At accessibility sizes it is not cut short.
                 Text(subtitle).font(.subheadline).foregroundStyle(Theme.mist)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                    .accessibilityIdentifier("row_subtitle")
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : previewLines)
+                    .fixedSize(horizontal: false, vertical: previewLines == nil)
+                    .accessibilityIdentifier(previewLines == nil ? "row_detail" : "row_subtitle")
             }
             Spacer(minLength: 0)
             if showsChevron {

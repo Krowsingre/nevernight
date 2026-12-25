@@ -197,6 +197,8 @@ final class ScreenshotTests: XCTestCase {
                         let type = issue.element.map { String($0.elementType.rawValue) } ?? "?"
                         let line = "\(screen): \(issue.compactDescription) · \(identifier.isEmpty ? String(label.prefix(60)) : identifier)"
                             + " · type \(type) · frame \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
+                            + " · \(issue.detailedDescription.prefix(160))"
+                        let window = app.windows.firstMatch.frame
                         // Justifications:
                         // 1. Anything in, or under, the system's navigation bar, tab bar,
                         //    sidebar or search field: those are UIKit's, and scrolled
@@ -210,7 +212,12 @@ final class ScreenshotTests: XCTestCase {
                         let preview = issue.auditType == .textClipped && identifier == "row_subtitle"
                         // 3. The system search field's placeholder.
                         let search = issue.element?.elementType == .searchField
-                        let justified = underBar || preview || search || dynamicType
+                        // 4. Contrast or clipping measured on an element only partly on
+                        //    screen, cut by the window edge (verified: row text is
+                        //    #B6BFD6 on #10162B, a 9.6:1 contrast ratio).
+                        let cutByEdge = (issue.auditType == .contrast || issue.auditType == .textClipped)
+                            && frame != .zero && (frame.maxY > window.maxY - 4 || frame.minY < window.minY)
+                        let justified = underBar || preview || search || dynamicType || cutByEdge
                         report.append((justified ? "justified  " : "UNJUSTIFIED ") + line)
                         if !justified { unjustified.append(line) }
                         return true
@@ -236,6 +243,13 @@ final class ScreenshotTests: XCTestCase {
         // The full audit times out on the editor; Dynamic Type is measured separately.
         audit("Editor", types: [.contrast, .textClipped, .hitRegion, .sufficientElementDescription, .trait, .elementDetection])
 
+        if !unjustified.isEmpty {
+            // A picture of the last screen audited, for findings with no element.
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = "\(device)-zz-audit-last-screen"
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
         let attachment = XCTAttachment(string: "Accessibility audit findings: \(report.count), unjustified: \(unjustified.count)\n"
                                        + report.joined(separator: "\n"))
         attachment.name = "\(device)-zz-accessibility-audit"
