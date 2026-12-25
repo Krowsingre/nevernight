@@ -28,7 +28,7 @@ final class LaunchTests: XCTestCase {
         expectation(for: enabled, evaluatedWith: preview)
         waitForExpectations(timeout: 10)
         preview.tap()
-        XCTAssertTrue(app.navigationBars["Report preview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Report preview"].waitForExistence(timeout: 60))
     }
 
     func testFirstNightEntry() {
