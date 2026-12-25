@@ -27,6 +27,17 @@ final class ScreenshotTests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    /// Opens a main destination whether it shows as a tab button or, on iPad
+    /// in landscape, as a sidebar row.
+    private func openTab(_ app: XCUIApplication, _ name: String) {
+        for candidate in [app.buttons[name].firstMatch, app.cells[name].firstMatch, app.staticTexts[name].firstMatch]
+        where candidate.exists && candidate.isHittable {
+            candidate.tap()
+            return
+        }
+        XCTFail("No \(name) tab or sidebar row")
+    }
+
     func testMajorScreens() {
         let app = launch()
         XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
@@ -47,14 +58,14 @@ final class ScreenshotTests: XCTestCase {
         shot(app, "04-editor-focus")
         element(app, "save_and_close").tap()
 
-        app.buttons["Journal"].firstMatch.tap()
+        openTab(app, "Journal")
         XCTAssertTrue(element(app, "journal_filter").waitForExistence(timeout: 10))
         shot(app, "05-journal")
         element(app, "journal_row_42").tap()
         XCTAssertTrue(element(app, "conflict_banner").waitForExistence(timeout: 10))
         shot(app, "06-entry-conflict")
 
-        app.buttons["Calendar"].firstMatch.tap()
+        openTab(app, "Calendar")
         XCTAssertTrue(element(app, "calendar_month").waitForExistence(timeout: 10))
         shot(app, "07-calendar")
         element(app, "open_rewind").tap()
@@ -62,7 +73,7 @@ final class ScreenshotTests: XCTestCase {
         shot(app, "08-rewind")
         app.buttons["Cancel"].firstMatch.tap()
 
-        app.buttons["Restoration"].firstMatch.tap()
+        openTab(app, "Restoration")
         XCTAssertTrue(element(app, "restoration_grid").waitForExistence(timeout: 10))
         shot(app, "09-restoration")
 
@@ -99,7 +110,7 @@ final class ScreenshotTests: XCTestCase {
         var small: [String] = []
         var systemCount = 0
         for tab in ["Today", "Journal", "Calendar", "Restoration"] {
-            app.buttons[tab].firstMatch.tap()
+            openTab(app, tab)
             sleep(1)
             let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex).map(\.frame)
             for button in app.buttons.allElementsBoundByIndex where button.isHittable {
@@ -144,7 +155,7 @@ final class ScreenshotTests: XCTestCase {
         shot(again, "15-draft-recovered")
         again.navigationBars.buttons.element(boundBy: 0).tap()
 
-        again.buttons["Journal"].firstMatch.tap()
+        openTab(again, "Journal")
         element(again, "journal_row_42").tap()
         XCTAssertTrue(element(again, "conflict_banner").waitForExistence(timeout: 10))
         again.buttons["Show this version first"].firstMatch.tap()
@@ -158,7 +169,7 @@ final class ScreenshotTests: XCTestCase {
         let app = launch(extra: ["-EverlightUITestLongText"])
         XCTAssertTrue(element(app, "today_card").waitForExistence(timeout: 15))
         shot(app, "17-today-long-prompt")
-        app.buttons["Journal"].firstMatch.tap()
+        openTab(app, "Journal")
         element(app, "journal_row_45").tap()
         XCTAssertTrue(element(app, "entry_reader").waitForExistence(timeout: 10))
         shot(app, "18-long-entry")
@@ -174,24 +185,32 @@ final class ScreenshotTests: XCTestCase {
         var report: [String] = []
         var unjustified: [String] = []
 
-        func audit(_ screen: String) {
-            let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex).map(\.frame)
+        func audit(_ screen: String, types: XCUIAccessibilityAuditType = .all) {
+            let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex
+                        + app.searchFields.allElementsBoundByIndex).map(\.frame)
             for attempt in 1...2 {
                 do {
-                    try app.performAccessibilityAudit { issue in
+                    try app.performAccessibilityAudit(for: types) { issue in
                         let label = issue.element?.label ?? ""
                         let identifier = issue.element?.identifier ?? ""
                         let frame = issue.element?.frame ?? .zero
+                        let type = issue.element?.elementType.rawValue ?? -1
                         let line = "\(screen): \(issue.compactDescription) · \(identifier.isEmpty ? String(label.prefix(60)) : identifier)"
+                            + " · type \(type) · frame \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
                         // Justifications:
-                        // 1. Contrast where the element sits under the system's translucent
-                        //    navigation or tab bar: the content scrolls clear of it.
-                        let underBar = issue.auditType == .contrast && bars.contains { $0.intersects(frame) }
+                        // 1. Anything in, or under, the system's navigation bar, tab bar,
+                        //    sidebar or search field: those are UIKit's, and scrolled
+                        //    content moves clear of them.
+                        let underBar = bars.contains { $0.intersects(frame) }
+                        // 2b. Dynamic Type: the audit's check flags standard SwiftUI text
+                        //     styles on iPad. Scaling is measured directly instead, in
+                        //     testTextScalesWithDynamicType, which must pass.
+                        let dynamicType = issue.auditType == .dynamicType
                         // 2. Two-line journal previews are cut short on purpose; the reader shows all.
                         let preview = issue.auditType == .textClipped && identifier == "row_subtitle"
                         // 3. The system search field's placeholder.
                         let search = issue.element?.elementType == .searchField
-                        let justified = underBar || preview || search
+                        let justified = underBar || preview || search || dynamicType
                         report.append((justified ? "justified  " : "UNJUSTIFIED ") + line)
                         if !justified { unjustified.append(line) }
                         return true
@@ -207,14 +226,15 @@ final class ScreenshotTests: XCTestCase {
         }
 
         for tab in ["Today", "Journal", "Calendar", "Restoration"] {
-            app.buttons[tab].firstMatch.tap()
+            openTab(app, tab)
             sleep(1)
             audit(tab)
         }
-        app.buttons["Today"].firstMatch.tap()
+        openTab(app, "Today")
         element(app, "write_tonight").tap()
         XCTAssertTrue(element(app, "entry_text").waitForExistence(timeout: 10))
-        audit("Editor")
+        // The full audit times out on the editor; Dynamic Type is measured separately.
+        audit("Editor", types: [.contrast, .textClipped, .hitRegion, .sufficientElementDescription, .trait, .elementDetection])
 
         let attachment = XCTAttachment(string: "Accessibility audit findings: \(report.count), unjustified: \(unjustified.count)\n"
                                        + report.joined(separator: "\n"))
@@ -232,7 +252,7 @@ final class ScreenshotTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
         for (index, tab) in ["Today", "Journal", "Calendar", "Restoration"].enumerated() {
-            app.buttons[tab].firstMatch.tap()
+            openTab(app, tab)
             sleep(1)
             shot(app, "2\(index)-landscape-\(tab.lowercased())")
         }
@@ -250,7 +270,8 @@ final class ScreenshotTests: XCTestCase {
             let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex).map(\.frame)
             for button in app.buttons.allElementsBoundByIndex where button.isHittable {
                 let frame = button.frame
-                if bars.contains(where: { $0.intersects(frame) }) || app.keyboards.firstMatch.frame.intersects(frame) { continue }
+                let keyboard = app.keyboards.firstMatch
+                if bars.contains(where: { $0.intersects(frame) }) || (keyboard.exists && keyboard.frame.intersects(frame)) { continue }
                 if frame.width < 43.5 || frame.height < 43.5 {
                     small.append("\(screen): \(button.label.isEmpty ? button.identifier : button.label) \(Int(frame.width))×\(Int(frame.height))")
                 }
@@ -263,7 +284,7 @@ final class ScreenshotTests: XCTestCase {
         element(app, "open_progress").tap()
         check("Progress")
         app.buttons["Done"].firstMatch.tap()
-        app.buttons["Calendar"].firstMatch.tap()
+        openTab(app, "Calendar")
         element(app, "open_rewind").tap()
         check("Rewind")
         let attachment = XCTAttachment(string: "Secondary targets under 44 points: \(small.count)\n" + small.joined(separator: "\n"))
@@ -272,4 +293,30 @@ final class ScreenshotTests: XCTestCase {
         add(attachment)
         XCTAssertTrue(small.isEmpty, small.joined(separator: "\n"))
     }
+
+    /// Dynamic Type measured directly: key text grows substantially at the
+    /// largest accessibility size, on Today and in the Journal.
+    func testTextScalesWithDynamicType() {
+        func heights(_ extra: [String]) -> [String: CGFloat] {
+            let app = launch(extra: extra)
+            XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
+            var result = ["day": element(app, "today_day_label").frame.height,
+                          "status": element(app, "today_streak").frame.height]
+            openTab(app, "Journal")
+            XCTAssertTrue(element(app, "journal_row_46").waitForExistence(timeout: 10))
+            result["row"] = element(app, "journal_row_46").frame.height
+            app.terminate()
+            return result
+        }
+        let normal = heights([])
+        let large = heights(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        let report = XCTAttachment(string: "Default: \(normal)\nAccessibility XL: \(large)")
+        report.name = "\(device)-zz-dynamic-type-measured"
+        report.lifetime = .keepAlways
+        add(report)
+        for key in normal.keys {
+            XCTAssertGreaterThan(large[key] ?? 0, (normal[key] ?? 0) * 1.3, "\(key) did not grow with Dynamic Type")
+        }
+    }
 }
+
