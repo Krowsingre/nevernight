@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rewind Time</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600&amp;family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#E9C77B}a:hover{color:#F6DDA0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0B1020; font-family: Inter, system-ui, sans-serif; color: #EDE6D6; display: flex; flex-direction: column; justify-content: flex-end">
+  <div aria-hidden="true" style="flex: 1; padding: 56px 24px 0; opacity: 0.35; display: flex; flex-direction: column; gap: 12px">
+    <div style="font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #B9B2A3">Calendar</div>
+    <div style="height: 260px; border-radius: 14px; background: #1B2340"></div>
+  </div>
+
+  <div style="background: #F3EBDA; color: #2A2418; border-radius: 28px 28px 0 0; padding: 14px 24px 36px; display: flex; flex-direction: column; gap: 18px">
+    <div style="align-self: center; width: 40px; height: 5px; border-radius: 3px; background: #C9B48A"></div>
+    <div style="display: flex; align-items: center; gap: 12px">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#8A6A2E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></svg>
+      <h1 style="margin: 0; font-family: Lora, serif; font-weight: 600; font-size: 26px">Rewind Time?</h1>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <div style="padding: 14px; border-radius: 14px; background: #FBF6EA; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #6E6350">Missed days</div>
+        <div style="font-size: 26px; font-weight: 600">2</div>
+      </div>
+      <div style="padding: 14px; border-radius: 14px; background: #FBF6EA; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #6E6350">Days rewound</div>
+        <div style="font-size: 26px; font-weight: 600">7</div>
+      </div>
+    </div>
+
+    <div style="padding: 16px; border-radius: 14px; background: #FBF6EA; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #6E6350">Today</span><span style="font-size: 20px; font-weight: 600">Day 16</span></div>
+        <svg width="40" height="16" viewBox="0 0 40 16" fill="none" stroke="#8A6A2E" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M38 8H4M10 2L4 8l6 6"/></svg>
+        <div style="display: flex; flex-direction: column; gap: 2px; text-align: right"><span style="font-size: 12px; color: #6E6350">Back to</span><span style="font-size: 20px; font-weight: 600">Day 9</span></div>
+      </div>
+      <div style="font-size: 14px; line-height: 1.45">Your year extends by 7 days and now ends on [date]. Day 13 and the days you already wrote come around again. Keep or rewrite each one when you reach it.</div>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 14px">
+      <span>Rewinds left after this</span>
+      <span style="display: flex; gap: 5px" role="img" aria-label="3 of 6 rewinds left">
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #8A6A2E"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #8A6A2E"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #8A6A2E"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #B39B6A; box-sizing: border-box"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #B39B6A; box-sizing: border-box"></span>
+        <span style="width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #B39B6A; box-sizing: border-box"></span>
+      </span>
+    </div>
+
+    <div style="display: flex; gap: 10px">
+      <a href="Calendar.dc.html" style="flex: 1; height: 52px; border-radius: 14px; border: 1px solid #B39B6A; display: flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none; color: #2A2418">Cancel</a>
+      <a href="Main.dc.html" style="flex: 1.4; height: 52px; border-radius: 14px; background: #2A2418; display: flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none; color: #F3EBDA">Rewind Time</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
