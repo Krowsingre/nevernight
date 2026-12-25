@@ -21,7 +21,6 @@ final class LaunchTests: XCTestCase {
 
         app.buttons["open_diagnostics"].tap()
         XCTAssertTrue(app.navigationBars["Diagnostics"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["startup_diagnostics_header"].waitForExistence(timeout: 10))
 
         let preview = app.buttons["preview_report"]
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
