@@ -89,7 +89,10 @@ jobs:
           fi
 
   production-guard:
-    needs: checks
+    # One macOS job at a time: GitHub's free macOS runners are scarce, and two
+    # jobs at once have left the test job waiting until it was cancelled.
+    needs: [checks, build-and-test]
+    if: ${{ always() && needs.checks.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
