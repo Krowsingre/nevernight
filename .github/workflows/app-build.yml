@@ -38,8 +38,16 @@ jobs:
   build-and-test:
     needs: checks
     runs-on: macos-15
-    # The UI tests walk every screen on iPhone and iPad and keep screenshots.
-    timeout-minutes: 100
+    # One device per job: shorter jobs, and a result for each device even if
+    # the other fails. They run one after the other because GitHub's free
+    # macOS runners are scarce.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        device: [iPhone, iPad]
+    name: build-and-test (${{ matrix.device }})
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
@@ -57,16 +65,16 @@ jobs:
           swift --version
       - name: Generate project
         run: xcodegen generate
-      - name: Build and test on iPhone and iPad simulators
+      - name: Build and test on the ${{ matrix.device }} simulator
         run: |
           set -o pipefail
           eval "$(python3 Tools/ci/pick_simulators.py)"
+          if [ "${{ matrix.device }}" = "iPad" ]; then SIM="$IPAD_SIM"; else SIM="$IPHONE_SIM"; fi
           xcodebuild test \
             -project Everlight.xcodeproj \
             -scheme Everlight \
             -configuration Debug \
-            -destination "id=$IPHONE_SIM" \
-            -destination "id=$IPAD_SIM" \
+            -destination "id=$SIM" \
             -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
             EVERLIGHT_CLOUDKIT_ENABLED=NO \
