@@ -48,6 +48,10 @@ struct EntryEditorView: View {
     @State private var showingEmptyNotice = false
     @FocusState private var focusedText: EditorBlock.ID?
 
+    /// The card beside the page on wide screens; above it (collapsible) on
+    /// narrow screens and at accessibility text sizes.
+    private var wide: Bool { sizeClass == .regular && !typeSize.isAccessibilitySize }
+
     private var day: Int? {
         switch mode {
         case .day(let day), .rewrite(let day): return day
@@ -82,7 +86,7 @@ struct EntryEditorView: View {
 
     var body: some View {
         Group {
-            if sizeClass == .regular && !focusMode {
+            if wide && !focusMode {
                 HStack(alignment: .top, spacing: Theme.Space.xl) {
                     if showsCard {
                         ScrollView { reference.padding(.vertical, Theme.Space.l) }
@@ -149,7 +153,7 @@ struct EntryEditorView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
-                    if sizeClass != .regular && !focusMode {
+                    if !wide && !focusMode {
                         DisclosureGroup(isExpanded: $showsCard) {
                             reference.padding(.top, Theme.Space.s)
                         } label: {
@@ -200,7 +204,7 @@ struct EntryEditorView: View {
                     .frame(minHeight: Theme.minimumTarget)
             }
             .accessibilityIdentifier("focus_mode")
-            if sizeClass == .regular && !focusMode {
+            if wide && !focusMode {
                 Button { withAnimation { showsCard.toggle() } } label: {
                     Label(showsCard ? "Hide card" : "Show card", systemImage: "sidebar.left")
                         .frame(minHeight: Theme.minimumTarget)
