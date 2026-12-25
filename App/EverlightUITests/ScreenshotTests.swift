@@ -194,7 +194,7 @@ final class ScreenshotTests: XCTestCase {
                         let label = issue.element?.label ?? ""
                         let identifier = issue.element?.identifier ?? ""
                         let frame = issue.element?.frame ?? .zero
-                        let type = issue.element?.elementType.rawValue ?? -1
+                        let type = issue.element.map { String($0.elementType.rawValue) } ?? "?"
                         let line = "\(screen): \(issue.compactDescription) · \(identifier.isEmpty ? String(label.prefix(60)) : identifier)"
                             + " · type \(type) · frame \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))"
                         // Justifications:
