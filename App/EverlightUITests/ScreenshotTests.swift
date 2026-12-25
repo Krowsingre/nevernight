@@ -30,8 +30,14 @@ final class ScreenshotTests: XCTestCase {
     /// Opens a main destination whether it shows as a tab button or, on iPad
     /// in landscape, as a sidebar row.
     private func openTab(_ app: XCUIApplication, _ name: String) {
-        for candidate in [app.buttons[name].firstMatch, app.cells[name].firstMatch, app.staticTexts[name].firstMatch]
-        where candidate.exists && candidate.isHittable {
+        // Cheap queries first: checking hittability across a long screen has
+        // timed out on the iPad simulator.
+        let button = app.buttons[name].firstMatch
+        if button.waitForExistence(timeout: 5) {
+            button.tap()
+            return
+        }
+        for candidate in [app.cells[name].firstMatch, app.staticTexts[name].firstMatch] where candidate.exists {
             candidate.tap()
             return
         }
@@ -214,7 +220,7 @@ final class ScreenshotTests: XCTestCase {
                         let search = issue.element?.elementType == .searchField
                         // 4. Contrast or clipping measured on an element only partly on
                         //    screen, cut by the window edge (verified: row text is
-                        //    #B6BFD6 on #10162B, a 9.6:1 contrast ratio).
+                        //    #B6BFD6 on #10162B, a 9.7:1 contrast ratio).
                         let cutByEdge = (issue.auditType == .contrast || issue.auditType == .textClipped)
                             && frame != .zero && (frame.maxY > window.maxY - 4 || frame.minY < window.minY)
                         let justified = underBar || preview || search || dynamicType || cutByEdge

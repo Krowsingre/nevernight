@@ -9,11 +9,14 @@ enum Theme {
     static let midnightRaised = Color(hex: 0x172340)
     static let sidebar = Color(hex: 0x121A32)
     static let gold = Color(hex: 0xEDCB87)
-    static let goldOnPaper = Color(hex: 0x775120)
+    // Darker than the prototype's #775120: small text on parchment measured
+    // below 4.5:1 in the accessibility audit. #5E3F14 is about 8:1.
+    static let goldOnPaper = Color(hex: 0x5E3F14)
     static let parchment = Color(hex: 0xF7EFDE)
     static let paperBright = Color(hex: 0xFFF9ED)
     static let ink = Color(hex: 0x30291F)
-    static let inkSoft = Color(hex: 0x6C604E)
+    // Darker than the prototype's #6C604E for the same reason; about 7:1.
+    static let inkSoft = Color(hex: 0x574C3C)
     static let teal = Color(hex: 0x193F3B)
     static let mist = Color(hex: 0xB6BFD6)
     static let ember = Color(hex: 0xE1A790)
@@ -67,8 +70,11 @@ struct TagText: View {
     var color: Color = Theme.gold
 
     var body: some View {
-        // Wraps rather than truncating, at any width and text size.
-        Text(text.uppercased()).font(Theme.tag).tracking(1.6).foregroundStyle(color)
+        // Wraps rather than truncating, at any width and text size. No extra
+        // letter spacing: tracked text was measured as clipped at large sizes.
+        Text(text.uppercased()).font(Theme.tag).foregroundStyle(color)
+            .lineLimit(nil)
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

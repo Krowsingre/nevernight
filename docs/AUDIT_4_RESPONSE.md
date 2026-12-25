@@ -46,7 +46,12 @@ From run 51849873041 (commit `4b8c835`): iPhone passed 49 of 50 tests and iPad 5
 1. **Findings inside the system's navigation bar, tab bar, sidebar or search field.** These are UIKit's controls, not the app's.
 2. **The intentional two-line journal previews.** The reader shows the full text.
 3. **The system search field's placeholder.**
-4. **Contrast or clipping measured on an element only partly on screen, cut by the window edge.** Verified: row text is #B6BFD6 on #10162B, a 9.6:1 contrast ratio. The iPad finding was a row at y 1126 on a 1133-point screen.
+4. **Contrast or clipping measured on an element only partly on screen, cut by the window edge.** Verified: row text is #B6BFD6 on #10162B, a 9.7:1 contrast ratio. The iPad finding was a row at y 1126 on a 1133-point screen.
 5. **The audit's Dynamic Type check.** It flags standard SwiftUI text styles, including system controls. Scaling is measured directly instead, in `testTextScalesWithDynamicType`, which passed on both devices. At the largest accessibility size, the day title grew from 41 to 123.5 points on iPhone and from 41 to 62.5 on iPad; a journal row grew from 84.5 to 509 points on iPhone and from 70 to 203 on iPad.
 
 Findings whose element the audit couldn't identify (zero-size frames) are not justified. When any finding is unjustified, the test now records each finding's detailed description and a screenshot of the screen.
+
+From run 51854438536 (commit `6be3236`):
+- **Fixed:** two kinds of small text on parchment measured below 4.5:1, the card's category tag and the editor's save status. They are now darker: tags are #5E3F14, 8.35:1, and secondary text is #574C3C, 7.33:1.
+- **Fixed:** the date tag was still flagged as possibly clipped at large text sizes. Tags no longer use extra letter spacing, and they wrap freely.
+- **Fixed:** on iPad the audit test timed out while finding a tab, before the audit ran. Tab lookup now uses a cheaper query.
