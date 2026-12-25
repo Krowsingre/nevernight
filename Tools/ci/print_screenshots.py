@@ -22,6 +22,11 @@ def main() -> int:
             path = folder / item.get("exportedFileName", "")
             if not path.exists() or not name.startswith(("iPhone-", "iPad-")):
                 continue
+            if path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".heic"):
+                print(f"===TEXT-BEGIN {name}===")
+                print(path.read_text(errors="replace"))
+                print(f"===TEXT-END {name}===")
+                continue
             jpeg = folder / (path.stem + ".jpg")
             subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "62", "-Z", "1100",
                             str(path), "--out", str(jpeg)], check=True, capture_output=True)

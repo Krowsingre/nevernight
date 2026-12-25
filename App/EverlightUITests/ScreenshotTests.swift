@@ -113,8 +113,11 @@ final class ScreenshotTests: XCTestCase {
                 }
             }
         }
-        print("System bar items skipped: \(systemCount). Targets under 44 points: \(small.count)")
-        small.forEach { print("  \($0)") }
+        let report = XCTAttachment(string: "System bar items skipped: \(systemCount)\nTargets under 44 points: \(small.count)\n"
+                                   + small.joined(separator: "\n"))
+        report.name = "\(device)-zz-target-sizes"
+        report.lifetime = .keepAlways
+        add(report)
         XCTAssertTrue(small.count <= 0, "Targets under 44 points:\n" + small.joined(separator: "\n"))
     }
 
@@ -181,8 +184,10 @@ final class ScreenshotTests: XCTestCase {
                 issues.append("\(tab): audit did not complete (\(error.localizedDescription))")
             }
         }
-        print("Accessibility audit issues (\(device)): \(issues.count)")
-        issues.forEach { print("  AUDIT \($0)") }
+        let report = XCTAttachment(string: "Accessibility audit issues: \(issues.count)\n" + issues.joined(separator: "\n"))
+        report.name = "\(device)-zz-accessibility-audit"
+        report.lifetime = .keepAlways
+        add(report)
     }
 }
 

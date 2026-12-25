@@ -15,9 +15,7 @@ struct DiagnosticsView: View {
                     loadingPreview = true
                     Task {
                         // Reading the log store can take seconds; keep it off the main thread.
-                        let lines = await Task.detached(priority: .userInitiated) {
-                            DiagnosticsExport.recentLogLines()
-                        }.value
+                        let lines = await DiagnosticsExport.recentLogLines(timeout: 8)
                         previewText = DiagnosticsExport.makeText(report: report, logLines: lines, generatedAt: Date())
                         loadingPreview = false
                         Log.info(.ui, "diagnostic_report_previewed")
