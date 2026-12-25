@@ -28,7 +28,7 @@ jobs:
       - name: Entitlements per configuration (RG-15)
         run: python Tools/ci/check_entitlements.py
       - name: Production source guard (RG-16)
-        run: python Tools/ci/production_guard.py
+        run: python Tools/ci/production_guard.py --report
 
   build-and-test:
     needs: checks
@@ -104,4 +104,4 @@ jobs:
         run: |
           app=$(find "$RUNNER_TEMP/DerivedData/Build/Products" -name "Everlight.app" -type d | head -1)
           echo "Checking $app"
-          python3 Tools/ci/production_guard.py "$app"
+          python3 Tools/ci/production_guard.py --report "$app"

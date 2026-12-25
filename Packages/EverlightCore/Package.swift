@@ -11,10 +11,12 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .library(name: "EverlightCore", targets: ["EverlightCore"])
+        .library(name: "EverlightCore", targets: ["EverlightCore"]),
+        .executable(name: "everlight-content", targets: ["everlight-content"])
     ],
     targets: [
         .target(name: "EverlightCore"),
+        .executableTarget(name: "everlight-content", dependencies: ["EverlightCore"]),
         .testTarget(name: "EverlightCoreTests", dependencies: ["EverlightCore"])
     ]
 )

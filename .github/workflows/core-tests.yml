@@ -23,6 +23,14 @@ jobs:
         run: swift --version
       - name: Test
         run: swift test --package-path Packages/EverlightCore
+      - name: Placeholder content pack passes the content check
+        run: swift run --package-path Packages/EverlightCore everlight-content validate --placeholder
+      - name: Release check refuses the placeholder pack
+        run: |
+          if swift run --package-path Packages/EverlightCore everlight-content validate --placeholder --release > release-check.txt; then
+            echo "The release check accepted placeholder content"; exit 1
+          fi
+          tail -1 release-check.txt
 
   macos:
     runs-on: macos-15
