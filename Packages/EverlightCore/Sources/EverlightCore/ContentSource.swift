@@ -211,7 +211,7 @@ enum CSV {
                     record.append(field); field = ""
                 case "\n", "\r\n", "\r":
                     record.append(field); field = ""
-                    if !(record.count == 1 && record[0].isEmpty && index == chars.count - 1) { records.append(record) }
+                    if !(record.count == 1 && record[0].isEmpty) { records.append(record) }  // skip blank lines
                     record = []
                     line += 1
                 default:
