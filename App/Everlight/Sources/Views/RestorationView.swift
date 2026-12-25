@@ -104,6 +104,16 @@ struct RestorationView: View {
 
     // MARK: After Day 366
 
+    /// The finished restoration stays readable, with its history, before and
+    /// after the ending.
+    private var restorationLink: some View {
+        NavigationLink { EntryReaderView(restoration: ()) } label: {
+            ItemRow(symbol: "book", title: "Your restoration", subtitle: "Read, see earlier versions or edit")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("read_restoration")
+    }
+
     @ViewBuilder
     private func yearEnd(_ present: PresentState) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
@@ -115,11 +125,14 @@ struct RestorationView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("write_restoration")
             } else if let revealed = game.state.revealedEnding {
+                restorationLink
                 EndingView(ending: revealed.ending)
             } else if game.endingBlockedByWriting {
+                restorationLink
                 NoticeBox(symbol: "icloud", title: "The ending is waiting for your writing",
                           detail: "Some lead entries or the restoration haven't arrived from your other device yet.") { EmptyView() }
             } else {
+                restorationLink
                 Text("The restoration is written. The ending awaits.").foregroundStyle(Theme.mist)
                 Button("Read the ending") { game.revealEnding() }
                     .buttonStyle(PrimaryButtonStyle())

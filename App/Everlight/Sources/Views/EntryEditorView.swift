@@ -27,6 +27,18 @@ struct EntryEditorView: View {
         case unchanged, saving, saved, failed
     }
 
+    /// Why a save didn't happen. The editor stays open with the writing intact.
+    enum SaveFailure: Identifiable {
+        case finish(draftSaved: Bool)
+        case close
+        var id: String {
+            switch self {
+            case .finish(let saved): return "finish-\(saved)"
+            case .close: return "close"
+            }
+        }
+    }
+
     @Environment(GameModel.self) private var game
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -46,6 +58,10 @@ struct EntryEditorView: View {
     @State private var historyTask: Task<Void, Never>?
     @State private var removing: EditorBlock.ID?
     @State private var showingEmptyNotice = false
+    /// The revision the player began editing, fixed when the editor opens and
+    /// kept in the draft. Sync never changes it (audit NN-04).
+    @State private var baseRevisionID: RevisionID?
+    @State private var saveFailure: SaveFailure?
     @FocusState private var focusedText: EditorBlock.ID?
 
     /// The card beside the page on wide screens; above it (collapsible) on
@@ -64,9 +80,13 @@ struct EntryEditorView: View {
         return game.restorationEntryID
     }
 
+    /// Whether Finish saves a new version of finished writing rather than finishing it.
     private var isEditingFinished: Bool {
-        if case .day(let day) = mode { return game.state.completedDays.contains(day) }
-        return false
+        switch mode {
+        case .day(let day): return game.state.completedDays.contains(day)
+        case .rewrite: return false
+        case .restoration: return game.state.restorationCompleted
+        }
     }
 
     private var cardItems: [ContentItem] {
@@ -111,6 +131,22 @@ struct EntryEditorView: View {
         .onDisappear {
             saveTask?.cancel()
             saveDraftNow()
+        }
+        .alert(item: $saveFailure) { failure in
+            switch failure {
+            case .finish(let draftSaved):
+                return Alert(title: Text("Couldn't save this entry"),
+                             message: Text(draftSaved
+                                           ? "Your writing is still here, and a draft is saved on this device. Try again, or copy your text somewhere safe."
+                                           : "Your writing is still here, but it couldn't be saved on this device. Don't close the app. Try again, or copy your text somewhere safe."),
+                             primaryButton: .default(Text("Try again")) { finish() },
+                             secondaryButton: .default(Text("Copy text")) { copyText() })
+            case .close:
+                return Alert(title: Text("Couldn't save the draft"),
+                             message: Text("Your writing is still here. It couldn't be saved on this device, so the editor stays open. Try again, or copy your text somewhere safe."),
+                             primaryButton: .default(Text("Try again")) { saveAndClose() },
+                             secondaryButton: .default(Text("Copy text")) { copyText() })
+            }
         }
         .alert("Nothing written yet", isPresented: $showingEmptyNotice) {
             Button("OK", role: .cancel) {}
@@ -158,6 +194,7 @@ struct EntryEditorView: View {
                             reference.padding(.top, Theme.Space.s)
                         } label: {
                             Text("Tonight's card").font(.headline).foregroundStyle(Theme.gold)
+                                .frame(minHeight: Theme.minimumTarget)
                         }
                         .tint(Theme.gold)
                     }
@@ -334,9 +371,12 @@ struct EntryEditorView: View {
         var initial: [EntryBlock] = []
         if let entry, let draft = game.draft(for: entry) {
             initial = draft.blocks
+            baseRevisionID = draft.baseRevisionID
             status = .saved
-        } else if let entry, case .day = mode, let revision = game.shownRevision(for: entry).revision {
-            initial = revision.blocks
+        } else if let entry, let revision = game.shownRevision(for: entry).revision {
+            // Editing finished writing (or rewriting a replay): that version is the base.
+            baseRevisionID = revision.id
+            if isEditingFinished { initial = revision.blocks }
         }
         if initial.isEmpty { initial = [.text("")] }
         applyingHistory = true
@@ -436,22 +476,37 @@ struct EntryEditorView: View {
 
     private var content: [EntryBlock] { blocks.map(\.content) }
 
-    private func saveDraftNow() {
-        guard loaded, let entry else { return }
-        let base = game.shownRevision(for: entry).revision
-        if content.trimmed.isEmpty || base?.blocks == content.trimmed {
-            game.saveDraft(Draft(blocks: [], baseRevisionID: nil, updatedAtUTC: game.now), for: entry)
-            status = .unchanged
-            return
+    /// Saves the draft; returns whether the writing is safe on this device.
+    @discardableResult
+    private func saveDraftNow() -> Bool {
+        guard loaded, let entry else { return true }
+        let base = game.revision(baseRevisionID)
+        if content.trimmed.isEmpty || (isEditingFinished && base?.blocks == content.trimmed) {
+            // Nothing new to keep: a draft only stays if one exists.
+            if game.draft(for: entry) == nil { status = .unchanged; return true }
+            let ok = game.saveDraft(Draft(blocks: [], baseRevisionID: nil, updatedAtUTC: game.now), for: entry)
+            status = ok ? .unchanged : .failed
+            return ok
         }
-        game.saveDraft(Draft(blocks: content, baseRevisionID: base?.id, updatedAtUTC: game.now), for: entry)
-        status = game.lastError == nil ? .saved : .failed
+        let ok = game.saveDraft(Draft(blocks: content, baseRevisionID: baseRevisionID, updatedAtUTC: game.now), for: entry)
+        status = ok ? .saved : .failed
+        return ok
     }
 
     private func saveAndClose() {
         saveTask?.cancel()
-        saveDraftNow()
-        dismiss()
+        if saveDraftNow() {
+            dismiss()
+        } else {
+            saveFailure = .close
+        }
+    }
+
+    /// The emergency copy: puts the typed text on the clipboard. Handwriting
+    /// stays in the editor.
+    private func copyText() {
+        UIPasteboard.general.string = content.plainText
+        Log.info(.journal, "editor_text_copied_after_failure")
     }
 
     private func finish() {
@@ -460,19 +515,28 @@ struct EntryEditorView: View {
             return
         }
         saveTask?.cancel()
+        let saved: Bool
         switch mode {
         case .day(let day):
             if isEditingFinished, let entry {
-                game.saveEdit(entry: entry, day: day, blocks: content, card: game.shownRevision(for: entry).revision?.card)
+                saved = game.saveEdit(entry: entry, day: day, blocks: content,
+                                      card: game.revision(baseRevisionID)?.card ?? game.shownRevision(for: entry).revision?.card,
+                                      base: baseRevisionID)
             } else {
-                game.finish(day: day, blocks: content)
+                saved = game.finish(day: day, blocks: content, base: baseRevisionID)
             }
         case .rewrite(let day):
-            game.resolveReplay(day: day, keep: false, blocks: content)
+            saved = game.resolveReplay(day: day, keep: false, blocks: content, base: baseRevisionID)
         case .restoration:
-            game.completeRestoration(blocks: content)
+            saved = game.saveRestoration(blocks: content, base: baseRevisionID)
         }
-        loaded = false   // the draft is gone; don't save it again on disappear
+        guard saved else {
+            // Keep the editor open with the writing in memory, and make sure a
+            // draft exists before saying so (NN-01, NN-02).
+            saveFailure = .finish(draftSaved: saveDraftNow())
+            return
+        }
+        loaded = false   // the entry is saved and its draft removed; don't save it again on disappear
         dismiss()
     }
 }

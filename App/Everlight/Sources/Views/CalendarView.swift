@@ -165,7 +165,8 @@ struct DayCell: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.minimumTarget)
             if game.dayType(day) != .ordinary {
                 Image(systemName: specialSymbol(game.dayType(day)))
-                    .font(.system(size: 8))
+                    .font(.caption2)
+                    .imageScale(.small)
                     .padding(4)
                     .accessibilityHidden(true)
             }

@@ -36,6 +36,8 @@ struct RootView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).nightBackground()
             case .contentMissing:
                 ContentMissingView()
+            case .storageProblem(let problem):
+                StorageProblemView(problem: problem)
             case .notStarted:
                 WelcomeView()
             case .playing:
@@ -114,9 +116,11 @@ struct ScreenToolbar: ToolbarContent {
     }
 }
 
-/// The first screen before a journey begins.
+/// The first screen before a journey begins. It looks in iCloud for a journey
+/// already begun on another device before offering a new one (SYNC_SPEC §7.1).
 struct WelcomeView: View {
     @Environment(GameModel.self) private var game
+    @Environment(SyncController.self) private var sync
     private let build = BuildInfo.current
 
     var body: some View {
@@ -142,10 +146,27 @@ struct WelcomeView: View {
                         .font(Theme.journal(.title3))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Theme.mist)
-                    Button("Begin the journey") { game.startJourney() }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .accessibilityIdentifier("begin_journey")
+                    if sync.initialCheckDone {
+                        Button("Begin the journey") { game.startJourney() }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .accessibilityIdentifier("begin_journey")
+                            .padding(.top, Theme.Space.l)
+                        if sync.status != .upToDate && sync.status != .off {
+                            Text("iCloud: \(sync.statusText). If you began a journey on another device, it will appear once iCloud catches up.")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.mist)
+                                .multilineTextAlignment(.center)
+                        }
+                    } else {
+                        HStack(spacing: Theme.Space.s) {
+                            ProgressView()
+                            Text("Checking iCloud for a journey you've already begun…")
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.mist)
                         .padding(.top, Theme.Space.l)
+                        .accessibilityIdentifier("initial_icloud_check")
+                    }
                     Text("Day 1 is today. Each day ends at midnight where you are.")
                         .font(.footnote)
                         .foregroundStyle(Theme.mist)
@@ -179,6 +200,56 @@ struct ContentMissingView: View {
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .nightBackground()
+        }
+    }
+}
+
+/// Shown when the journal exists but can't be used. Nothing is written and no
+/// new journey is offered until it is resolved (audit NN-03).
+struct StorageProblemView: View {
+    @Environment(GameModel.self) private var game
+    let problem: StorageProblem
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Space.l) {
+                    Image(systemName: "book.closed").font(.largeTitle).foregroundStyle(Theme.gold).accessibilityHidden(true)
+                    switch problem {
+                    case .unavailable:
+                        Text("Your journal can't be opened yet").font(Theme.heading())
+                        Text("This usually means the device hasn't been unlocked since it restarted. Your writing is safe. Unlock the device, then try again.")
+                    case .corrupted(let copy, let backup):
+                        Text("Your journal needs repair").font(Theme.heading())
+                        Text("The journal file on this device couldn't be read. Nothing has been changed or deleted, and a copy of the file has been kept\(copy == nil ? "" : " for recovery").")
+                        if backup {
+                            Text("A backup from before the last save is available.")
+                            Button("Restore from backup") { _ = game.restoreBackup() }
+                                .buttonStyle(PrimaryButtonStyle())
+                                .accessibilityIdentifier("restore_backup")
+                        }
+                        if let copy {
+                            ShareLink(item: copy) { Label("Send the damaged file for help", systemImage: "square.and.arrow.up") }
+                                .buttonStyle(OutlineButtonStyle())
+                        }
+                        Text("If you use iCloud, your writing may also be safe there. Don't delete the app.")
+                            .font(.footnote).foregroundStyle(Theme.mist)
+                    case .unsupported(let version):
+                        Text("Update Everlight to open your journal").font(Theme.heading())
+                        Text("Your journal was saved by a newer version of the app (format \(version)). Update the app on this device to continue. Nothing has been changed.")
+                    }
+                    Button("Try again") { game.retryLoad() }
+                        .buttonStyle(OutlineButtonStyle())
+                        .accessibilityIdentifier("retry_load")
+                    NavigationLink("Diagnostics") { DiagnosticsView() }
+                        .frame(minHeight: Theme.minimumTarget)
+                }
+                .padding(Theme.Space.xl)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+            }
+            .nightBackground()
+            .accessibilityIdentifier("storage_problem")
         }
     }
 }

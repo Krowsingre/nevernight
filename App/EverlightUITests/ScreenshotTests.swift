@@ -165,29 +165,111 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// Apple's automated accessibility audit (VoiceOver labels, contrast,
-    /// Dynamic Type clipping, hit regions) on each main screen. Issues are
-    /// printed for review; system controls are reported too.
+    /// Dynamic Type, clipping, hit regions) on each main screen and the editor.
+    /// Any finding fails the test unless it matches a justification below
+    /// (audit NN-14). Every finding, justified or not, is kept in the log.
     func testAccessibilityAudit() throws {
         let app = launch()
         XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
-        var issues: [String] = []
+        var report: [String] = []
+        var unjustified: [String] = []
+
+        func audit(_ screen: String) {
+            let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex).map(\.frame)
+            for attempt in 1...2 {
+                do {
+                    try app.performAccessibilityAudit { issue in
+                        let label = issue.element?.label ?? ""
+                        let identifier = issue.element?.identifier ?? ""
+                        let frame = issue.element?.frame ?? .zero
+                        let line = "\(screen): \(issue.compactDescription) · \(identifier.isEmpty ? String(label.prefix(60)) : identifier)"
+                        // Justifications:
+                        // 1. Contrast where the element sits under the system's translucent
+                        //    navigation or tab bar: the content scrolls clear of it.
+                        let underBar = issue.auditType == .contrast && bars.contains { $0.intersects(frame) }
+                        // 2. Two-line journal previews are cut short on purpose; the reader shows all.
+                        let preview = issue.auditType == .textClipped && identifier == "row_subtitle"
+                        // 3. The system search field's placeholder.
+                        let search = issue.element?.elementType == .searchField
+                        let justified = underBar || preview || search
+                        report.append((justified ? "justified  " : "UNJUSTIFIED ") + line)
+                        if !justified { unjustified.append(line) }
+                        return true
+                    }
+                    break
+                } catch {
+                    if attempt == 2 {
+                        report.append("UNJUSTIFIED \(screen): audit did not complete (\(error.localizedDescription))")
+                        unjustified.append("\(screen): audit did not complete")
+                    }
+                }
+            }
+        }
+
         for tab in ["Today", "Journal", "Calendar", "Restoration"] {
             app.buttons[tab].firstMatch.tap()
             sleep(1)
-            do {
-                try app.performAccessibilityAudit { issue in
-                    issues.append("\(tab): \(issue.auditType) · \(issue.compactDescription) · \(issue.element?.label ?? issue.element?.identifier ?? "?")")
-                    return true
+            audit(tab)
+        }
+        app.buttons["Today"].firstMatch.tap()
+        element(app, "write_tonight").tap()
+        XCTAssertTrue(element(app, "entry_text").waitForExistence(timeout: 10))
+        audit("Editor")
+
+        let attachment = XCTAttachment(string: "Accessibility audit findings: \(report.count), unjustified: \(unjustified.count)\n"
+                                       + report.joined(separator: "\n"))
+        attachment.name = "\(device)-zz-accessibility-audit"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertTrue(unjustified.isEmpty, "Unjustified accessibility findings:\n" + unjustified.joined(separator: "\n"))
+    }
+
+    /// iPad in landscape: every main destination and the editor.
+    func testLandscapeDestinations() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPhone is portrait only") }
+        let app = launch()
+        XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        for (index, tab) in ["Today", "Journal", "Calendar", "Restoration"].enumerated() {
+            app.buttons[tab].firstMatch.tap()
+            sleep(1)
+            shot(app, "2\(index)-landscape-\(tab.lowercased())")
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    /// Target sizes in the editor, the rewind sheet and Progress, beyond the
+    /// four main screens (audit NN-16).
+    func testSecondaryTargetsAreAtLeast44Points() {
+        let app = launch()
+        XCTAssertTrue(element(app, "today_day_label").waitForExistence(timeout: 15))
+        var small: [String] = []
+        func check(_ screen: String) {
+            sleep(1)
+            let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex).map(\.frame)
+            for button in app.buttons.allElementsBoundByIndex where button.isHittable {
+                let frame = button.frame
+                if bars.contains(where: { $0.intersects(frame) }) || app.keyboards.firstMatch.frame.intersects(frame) { continue }
+                if frame.width < 43.5 || frame.height < 43.5 {
+                    small.append("\(screen): \(button.label.isEmpty ? button.identifier : button.label) \(Int(frame.width))×\(Int(frame.height))")
                 }
-            } catch {
-                // The audit can run out of time on CI simulators for large screens.
-                issues.append("\(tab): audit did not complete (\(error.localizedDescription))")
             }
         }
-        let report = XCTAttachment(string: "Accessibility audit issues: \(issues.count)\n" + issues.joined(separator: "\n"))
-        report.name = "\(device)-zz-accessibility-audit"
-        report.lifetime = .keepAlways
-        add(report)
+        element(app, "write_tonight").tap()
+        XCTAssertTrue(element(app, "entry_text").waitForExistence(timeout: 10))
+        check("Editor")
+        element(app, "save_and_close").tap()
+        element(app, "open_progress").tap()
+        check("Progress")
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["Calendar"].firstMatch.tap()
+        element(app, "open_rewind").tap()
+        check("Rewind")
+        let attachment = XCTAttachment(string: "Secondary targets under 44 points: \(small.count)\n" + small.joined(separator: "\n"))
+        attachment.name = "\(device)-zz-secondary-targets"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertTrue(small.isEmpty, small.joined(separator: "\n"))
     }
 }
-

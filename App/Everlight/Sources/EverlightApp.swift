@@ -34,7 +34,7 @@ struct EverlightApp: App {
             let name = arguments[index + 1]
             store = LocalStore(directory: FileManager.default.temporaryDirectory
                 .appendingPathComponent("Everlight-UITest-\(name)", isDirectory: true))
-            if arguments.contains("-EverlightUITestReset") || store.loadJournal().events.isEmpty {
+            if arguments.contains("-EverlightUITestReset") || store.loadJournal() == .none {
                 try? FileManager.default.removeItem(at: store.directory)
                 UITestScenario.seed(named: name, into: store)
             }

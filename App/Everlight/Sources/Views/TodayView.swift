@@ -34,6 +34,7 @@ struct TodayView: View {
         }
         .nightBackground()
         .navigationTitle("Today")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { ScreenToolbar() }
     }
 
@@ -138,43 +139,44 @@ struct TodayHero: View {
 
     var body: some View {
         let day = min(present.gameDayNow, 366)
-        ZStack(alignment: .bottomLeading) {
-            SceneArt(seasonIndex: game.seasonIndex(day))
-            LinearGradient(colors: [Theme.midnight.opacity(0.78), .clear], startPoint: .leading, endPoint: .trailing)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                TagText(text: game.fictionalDateText(day))
-                Text(present.yearConcluded ? "The year is complete" : "Day \(day) of 366")
-                    .font(Theme.display())
-                    .accessibilityIdentifier("today_day_label")
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Theme.Space.m) { statusText; streakChip }
-                    VStack(alignment: .leading, spacing: Theme.Space.xs) { statusText; streakChip }
-                }
-            }
-            .padding(Theme.Space.xl)
+        // The text sizes the hero, so nothing is clipped at large text sizes;
+        // the scene fills behind it, under a scrim that keeps text readable
+        // over the bright moon (audit NN-15).
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Spacer(minLength: sizeClass == .regular ? 110 : 80)
+            TagText(text: game.fictionalDateText(day))
+            Text(present.yearConcluded ? "The year is complete" : "Day \(day) of 366")
+                .font(Theme.display())
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("today_day_label")
+            statusLine
         }
-        .frame(minHeight: sizeClass == .regular ? 230 : 185)
+        .padding(Theme.Space.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                SceneArt(seasonIndex: game.seasonIndex(day))
+                LinearGradient(colors: [.clear, Theme.midnight.opacity(0.92)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Theme.midnight.opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing)
+            }
+            .accessibilityHidden(true)
+        }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero))
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today_hero")
     }
 
-    private var statusText: some View {
-        Text(status).font(.subheadline).foregroundStyle(Theme.parchment.opacity(0.9))
-    }
-
-    @ViewBuilder
-    private var streakChip: some View {
-        if present.streak > 0 {
-            Label("\(present.streak)-night streak", systemImage: "flame")
-                .font(.caption.weight(.medium))
-                .lineLimit(1)
-                .padding(.horizontal, Theme.Space.s)
-                .padding(.vertical, 3)
-                .background(Theme.midnight.opacity(0.55), in: Capsule())
-                .foregroundStyle(Theme.gold)
-                .accessibilityIdentifier("today_streak")
-        }
+    /// One line, the status and then the streak, wrapping freely.
+    private var statusLine: some View {
+        (Text(status).foregroundColor(Theme.parchment)
+         + Text(present.streak > 0 ? "  ·  " : "").foregroundColor(Theme.mist)
+         + (present.streak > 0
+            ? Text(Image(systemName: "flame")).foregroundColor(Theme.gold) + Text(" \(present.streak)-night streak").foregroundColor(Theme.gold)
+            : Text("")))
+            .font(.subheadline.weight(.medium))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(present.streak > 0 ? "\(status), \(present.streak)-night streak" : status)
+            .accessibilityIdentifier("today_streak")
     }
 
     private var status: String {
@@ -252,7 +254,7 @@ struct ProgressSheet: View {
                         }
                         .accessibilityIdentifier("progress_stats")
                         VStack(alignment: .leading, spacing: Theme.Space.s) {
-                            Text("Days played counts each night you wrote, make-ups included. The streak counts only nights you wrote on the day itself.")
+                            Text(game.streakRuleText)
                             Text("Days written includes every finished day, including entries kept after a rewind.")
                             if !present.writtenAheadDays.isEmpty {
                                 Text("\(present.writtenAheadDays.count) of your written days lie ahead because of Rewind Time. They come round again, and you can keep or rewrite each one.")

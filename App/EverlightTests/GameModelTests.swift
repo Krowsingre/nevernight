@@ -67,7 +67,7 @@ final class GameModelTests: XCTestCase {
         XCTAssertEqual(game.present?.gameDayNow, 1)
         XCTAssertFalse(game.offer(forGameDay: 1).items.isEmpty)
 
-        game.finish(day: 1, blocks: [.text("First night")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("First night")], base: nil))
         XCTAssertEqual(game.state.completedDays, [1])
 
         let reloaded = model(clock)
@@ -83,16 +83,17 @@ final class GameModelTests: XCTestCase {
         let entry = game.entryID(forDay: 1)!
         game.saveDraft(Draft(blocks: [.text("half")], baseRevisionID: nil, updatedAtUTC: clock.now), for: entry)
         XCTAssertEqual(model(clock).draft(for: entry)?.blocks, [.text("half")])
-        game.finish(day: 1, blocks: [.text("whole")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("whole")], base: nil))
         XCTAssertNil(model(clock).draft(for: entry))
     }
 
     func testEditCreatesANewRevisionNotACompletion() {
         let clock = FakeClock(2027, 1, 3, 20)
         let game = started(clock)
-        game.finish(day: 1, blocks: [.text("one")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("one")], base: nil))
         let entry = game.entryID(forDay: 1)!
-        game.saveEdit(entry: entry, day: 1, blocks: [.text("two"), .drawing(Data([1, 2, 3]))], card: nil)
+        XCTAssertTrue(game.saveEdit(entry: entry, day: 1, blocks: [.text("two"), .drawing(Data([1, 2, 3]))], card: nil,
+                                    base: game.shownRevision(for: entry).revision?.id))
         XCTAssertEqual(game.revisions(for: entry).count, 2)
         XCTAssertEqual(game.versions(for: entry).map(\.plainText), ["one", "two"])
         XCTAssertEqual(game.journal.events.filter { $0.kind == .entryCompleted }.count, 1)
@@ -101,11 +102,11 @@ final class GameModelTests: XCTestCase {
     func testMergeIsIdempotent() {
         let clock = FakeClock(2027, 1, 3, 20)
         let game = started(clock)
-        game.finish(day: 1, blocks: [.text("one")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("one")], base: nil))
         let other = GameModel(store: LocalStore.temporary(), pack: PlaceholderContent.make(), clock: clock)
         other.load()
-        other.merge(events: game.journal.events, revisions: game.journal.revisions)
-        other.merge(events: game.journal.events, revisions: game.journal.revisions)
+        XCTAssertTrue(other.merge(events: game.journal.events, revisions: game.journal.revisions))
+        XCTAssertTrue(other.merge(events: game.journal.events, revisions: game.journal.revisions))
         XCTAssertEqual(other.journal.events.count, game.journal.events.count)
         XCTAssertEqual(other.state.completedDays, [1])
     }
@@ -130,7 +131,7 @@ final class GameModelTests: XCTestCase {
     func testReopeningBeforeMidnightKeepsTheDay() {
         let clock = FakeClock(2027, 1, 3, 20)
         let game = started(clock)
-        game.finish(day: 1, blocks: [.text("one")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("one")], base: nil))
         clock.set(2027, 1, 3, 23, 50)
         let reopened = model(clock)
         XCTAssertEqual(reopened.present?.gameDayNow, 1)
@@ -178,7 +179,7 @@ final class GameModelTests: XCTestCase {
     func testSuspendedForSeveralDays() {
         let clock = FakeClock(2027, 1, 3, 20)
         let game = started(clock)
-        game.finish(day: 1, blocks: [.text("one")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("one")], base: nil))
         clock.advance(days: 5)
         let resumed = model(clock)          // a relaunch after the app was suspended and closed
         XCTAssertEqual(resumed.present?.gameDayNow, 6)
@@ -190,11 +191,11 @@ final class GameModelTests: XCTestCase {
     func testMakeUpDoesNotAdvanceTheDay() {
         let clock = FakeClock(2027, 1, 3, 20)
         let game = started(clock)
-        game.finish(day: 1, blocks: [.text("one")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("one")], base: nil))
         clock.advance(days: 2)
         game.refresh()
         XCTAssertEqual(game.present?.missedDays, [2])
-        game.finish(day: 2, blocks: [.text("made up")])
+        XCTAssertTrue(game.finish(day: 2, blocks: [.text("made up")], base: nil))
         XCTAssertEqual(game.present?.gameDayNow, 3)
         XCTAssertEqual(game.present?.missedDays, [])
         XCTAssertEqual(game.present?.streak, 0, "a make-up does not add to the streak")
@@ -204,7 +205,7 @@ final class GameModelTests: XCTestCase {
     func testRewindSurvivesReopeningAndExtendsTheYear() {
         let clock = FakeClock(2027, 1, 3, 20)
         let game = started(clock)
-        game.finish(day: 1, blocks: [.text("one")])
+        XCTAssertTrue(game.finish(day: 1, blocks: [.text("one")], base: nil))
         clock.advance(days: 2)
         game.refresh()
         let yearEndBefore = game.present!.projectedYearEnd
@@ -212,7 +213,7 @@ final class GameModelTests: XCTestCase {
         game.confirmRewind()
         XCTAssertEqual(game.present?.gameDayNow, 2)
         XCTAssertEqual(game.present!.projectedYearEnd, yearEndBefore.adding(days: 1))
-        game.finish(day: 2, blocks: [.text("two")])
+        XCTAssertTrue(game.finish(day: 2, blocks: [.text("two")], base: nil))
         clock.set(2027, 1, 5, 23, 0)
         let reopened = model(clock)
         XCTAssertEqual(reopened.present?.gameDayNow, 2)

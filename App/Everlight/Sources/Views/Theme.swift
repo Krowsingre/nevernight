@@ -153,19 +153,26 @@ struct ItemRow: View {
     let title: String
     let subtitle: String
     var showsChevron = true
+    @ScaledMetric(relativeTo: .body) private var badgeWidth: CGFloat = 42
+    @ScaledMetric(relativeTo: .body) private var badgeHeight: CGFloat = 46
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
             Image(systemName: symbol)
                 .font(.body)
                 .foregroundStyle(Theme.gold)
-                .frame(width: 42, height: 46)
+                .frame(width: badgeWidth, height: badgeHeight)
                 .background(Theme.midnightRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.tile))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile).strokeBorder(Theme.gold.opacity(0.4)))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.medium)).foregroundStyle(Theme.parchment)
-                Text(subtitle).font(.subheadline).foregroundStyle(Theme.mist).lineLimit(2)
+                // An intentional two-line preview; the full text is in the reader.
+                // At accessibility sizes it is not cut short.
+                Text(subtitle).font(.subheadline).foregroundStyle(Theme.mist)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .accessibilityIdentifier("row_subtitle")
             }
             Spacer(minLength: 0)
             if showsChevron {
@@ -176,7 +183,6 @@ struct ItemRow: View {
         .padding(.vertical, Theme.Space.m)
         .frame(minHeight: Theme.minimumTarget)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 }
 

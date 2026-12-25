@@ -35,6 +35,14 @@ struct JournalView: View {
                     }
                 }
                 .accessibilityIdentifier("journal_filter")
+                if showsRestorationRow {
+                    NavigationLink { EntryReaderView(restoration: ()) } label: {
+                        ItemRow(symbol: "diamond", title: "The restoration",
+                                subtitle: restorationSubtitle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("journal_row_restoration")
+                }
                 LazyVStack(alignment: .leading, spacing: 0) {
                     let days = matchingDays
                     if days.isEmpty {
@@ -86,6 +94,28 @@ struct JournalView: View {
         }
     }
 
+    private var restorationText: String {
+        guard let entry = game.restorationEntryID else { return "" }
+        let draft = game.draft(for: entry)?.blocks.plainText ?? ""
+        let saved = game.revisions(for: entry).map(\.plainText).joined(separator: " ")
+        return "restoration \(draft) \(saved)".lowercased()
+    }
+
+    private var showsRestorationRow: Bool {
+        guard let entry = game.restorationEntryID,
+              !game.revisions(for: entry).isEmpty || game.draft(for: entry) != nil else { return false }
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return (filter == .all || filter == .drafts) && (needle.isEmpty || restorationText.contains(needle))
+    }
+
+    private var restorationSubtitle: String {
+        guard let entry = game.restorationEntryID else { return "" }
+        if let revision = game.shownRevision(for: entry).revision {
+            return revision.plainText.isEmpty ? "Handwriting" : revision.plainText
+        }
+        return "Draft · " + (game.draft(for: entry)?.blocks.plainText ?? "")
+    }
+
     private var conflictDays: [Int] {
         game.state.completedDays.sorted().filter { day in
             guard let entry = game.entryID(forDay: day) else { return false }
@@ -117,9 +147,7 @@ struct JournalView: View {
         }
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         return base.sorted(by: >).filter { day in
-            guard !needle.isEmpty else { return true }
-            let text = (game.entryID(forDay: day).flatMap { game.shownRevision(for: $0).revision?.plainText } ?? "")
-            return "day \(day) \(game.roleLabel(day)) \(text)".lowercased().contains(needle)
+            needle.isEmpty || game.searchableText(forDay: day).contains(needle)
         }
     }
 
@@ -180,34 +208,66 @@ struct NoticeBox<Actions: View>: View {
     }
 }
 
-/// A finished day: its card, its writing with every earlier version, and for a
-/// lead the history it recovered.
+/// What a reader shows: one of the 366 days, or the restoration entry.
+enum ReaderTarget: Hashable {
+    case day(Int)
+    case restoration
+}
+
+/// A finished entry: its card, its writing with every earlier version, and for a
+/// lead the history it recovered. The restoration entry has the same reader,
+/// before and after the ending (audit NN-12).
 struct EntryReaderView: View {
     @Environment(GameModel.self) private var game
-    let day: Int
+    let target: ReaderTarget
     @State private var versionIndex: Int?
 
+    init(day: Int) { target = .day(day) }
+    init(restoration: Void = ()) { target = .restoration }
+
+    private var day: Int? { if case .day(let day) = target { return day } else { return nil } }
+
+    private var entry: EntryID? {
+        switch target {
+        case .day(let day): return game.entryID(forDay: day)
+        case .restoration: return game.restorationEntryID
+        }
+    }
+
+    private var title: String { day.map { "Day \($0)" } ?? "The restoration" }
+
+    private var availability: WritingAvailability {
+        day.map { game.availability(ofDay: $0) } ?? game.restorationAvailability
+    }
+
     var body: some View {
-        let entry = game.entryID(forDay: day)
         let versions = entry.map { game.versions(for: $0) } ?? []
         let shown = entry.map { game.shownRevision(for: $0) }
         let shownIndex = versions.firstIndex(where: { $0.id == shown?.revision?.id }) ?? max(0, versions.count - 1)
         let index = min(versionIndex ?? shownIndex, max(0, versions.count - 1))
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
-                TagText(text: "\(game.fictionalDateText(day)) · \(game.roleLabel(day))")
+                if let day {
+                    TagText(text: "\(game.fictionalDateText(day)) · \(game.roleLabel(day))")
+                } else {
+                    TagText(text: "Restoration")
+                }
                 if let card = versions.indices.contains(index) ? versions[index].card : nil {
                     ParchmentCard { Text(card.textSnapshot).font(Theme.journal(.title3)) }
-                } else if let item = game.offer(forGameDay: day).items.first {
+                } else if let day, let item = game.offer(forGameDay: day).items.first {
                     PromptCard(item: item, role: game.roleLabel(day))
+                } else if day == nil, let prompt = game.pack?.restorationPrompt {
+                    PromptCard(item: prompt, role: "Restoration")
                 }
                 if let entry, let shown, shown.conflictHeads.count > 1 {
                     ConflictBanner(entry: entry, heads: shown.conflictHeads)
                 }
-                if versions.isEmpty {
-                    NoticeBox(symbol: "icloud", title: availabilityText(game.availability(ofDay: day)),
-                              detail: "The day still counts.") { EmptyView() }
-                } else {
+                if availability != .available {
+                    NoticeBox(symbol: availability == .unreadable ? "exclamationmark.triangle" : "icloud",
+                              title: availabilityText(availability),
+                              detail: versions.isEmpty ? "The day still counts." : "Earlier versions are shown below.") { EmptyView() }
+                }
+                if !versions.isEmpty {
                     HStack {
                         Button { versionIndex = index - 1 } label: { Label("Earlier", systemImage: "chevron.left") }
                             .disabled(index == 0)
@@ -231,19 +291,21 @@ struct EntryReaderView: View {
                     }
                     .accessibilityIdentifier("entry_reader")
                 }
-                if let lead = game.lead(onGameDay: day), game.state.completedDays.contains(day) {
+                if let day, let lead = game.lead(onGameDay: day), game.state.completedDays.contains(day) {
                     LeadRewardCard(lead: lead)
                 }
-                NavigationLink("Edit latest entry") { EntryEditorView(mode: .day(day)) }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .accessibilityIdentifier("edit_entry")
+                NavigationLink(versions.isEmpty ? "Write" : "Edit latest entry") {
+                    if let day { EntryEditorView(mode: .day(day)) } else { EntryEditorView(mode: .restoration) }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("edit_entry")
             }
             .padding(Theme.Space.xl)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
         .nightBackground()
-        .navigationTitle("Day \(day)")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
 }
