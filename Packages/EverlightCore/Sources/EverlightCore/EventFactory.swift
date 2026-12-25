@@ -114,8 +114,43 @@ public struct EventFactory: Sendable {
         return event
     }
 
+    /// The player finished the restoration entry after the year concluded.
+    public mutating func completeRestoration(revisionID: RevisionID, state: DerivedState, now: Date,
+                                             timeZone: TimeZone) throws -> Event {
+        let (start, gameDay) = try currentDay(state, now: now, timeZone: timeZone)
+        guard gameDay > rules.yearLength else { throw ActionError.dayNotPlayable(gameDay) }
+        var event = base(kind: .restorationCompleted, state: state, startDate: start, target: nil, now: now,
+                         timeZone: timeZone, knownRewindID: state.canonicalTip, recordedGameDay: gameDay)
+        event.restoration = RestorationFacts(entryID: EntryID.derived(playthrough: playthroughID, key: .restoration),
+                                             revisionID: revisionID)
+        return event
+    }
+
+    /// Records the ending shown, with the counts it was resolved from.
+    public mutating func revealEnding(present: PresentState, state: DerivedState, now: Date,
+                                      timeZone: TimeZone) throws -> Event {
+        let (start, gameDay) = try currentDay(state, now: now, timeZone: timeZone)
+        guard let ending = present.ending, present.yearConcluded else { throw ActionError.dayNotPlayable(gameDay) }
+        var event = base(kind: .endingRevealed, state: state, startDate: start, target: nil, now: now,
+                         timeZone: timeZone, knownRewindID: state.canonicalTip, recordedGameDay: gameDay)
+        event.ending = EndingFacts(ending: ending, eligibleDayCount: present.eligibleDayCount,
+                                   eligibleLeadCount: present.eligibleLeadCount)
+        return event
+    }
+
+    /// A stamp for a record that is not an event, such as a revision, so it
+    /// sorts consistently with this device's events.
+    public mutating func stamp(now: Date) -> HLC {
+        clock.next(nowMillis: Int64((now.timeIntervalSince1970 * 1000).rounded(.down)))
+    }
+
     /// Adopts stamps received from other devices, so new events sort after them.
     public mutating func receive(_ events: [Event]) {
         for event in events { clock.receive(event.hlc) }
+    }
+
+    /// Adopts stamps of received records that are not events.
+    public mutating func receive(stamps: [HLC]) {
+        for stamp in stamps { clock.receive(stamp) }
     }
 }

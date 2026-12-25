@@ -40,6 +40,11 @@ public struct DerivedState: Sendable {
     public var unverifiedEventIDs: Set<EventID> = []
     public var unappliedEventIDs: Set<EventID> = []
     public var integrityErrors: [String] = []
+    public var revealedEnding: EndingFacts?
+    /// The latest conflict resolutions per entry (STATE_MODEL §5.2).
+    public var resolutionsByEntry: [EntryID: [ConflictResolutionFacts]] = [:]
+
+    public init() {}
 
     public var canonicalRewinds: [RewindRecord] { rewinds.filter(\.isCanonical) }
     public var rewindUses: Int { canonicalRewinds.count }
@@ -216,8 +221,13 @@ public enum Engine {
             case .restorationCompleted:
                 if verifiedRecordedDay(event) { state.restorationCompleted = true }
 
-            case .playthroughStarted, .rewindConfirmed, .assignmentCreated, .cardSelected,
-                 .conflictResolved, .endingRevealed:
+            case .conflictResolved:
+                if let facts = event.resolution { state.resolutionsByEntry[facts.entryID, default: []].append(facts) }
+
+            case .endingRevealed:
+                if state.revealedEnding == nil, let facts = event.ending { state.revealedEnding = facts }
+
+            case .playthroughStarted, .rewindConfirmed, .assignmentCreated, .cardSelected:
                 continue
             }
         }

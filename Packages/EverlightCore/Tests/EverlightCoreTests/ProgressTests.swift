@@ -179,3 +179,24 @@ final class MultiDeviceTests: XCTestCase {
         XCTAssertEqual(state.integrityErrors.count, 1)
     }
 }
+
+final class YearEndTests: XCTestCase {
+    func testRestorationAndEndingAfterTheYear() throws {
+        var sim = Simulation()
+        try sim.playOnTime("phone", days: Array(1...366))
+        XCTAssertThrowsError(try sim.factories["phone"]!.completeRestoration(
+            revisionID: RevisionID(UUID()), state: sim.state("phone"), now: sim.date(realDay: 366), timeZone: sim.timeZone))
+        let restoration = try sim.factories["phone"]!.completeRestoration(
+            revisionID: RevisionID(UUID()), state: sim.state("phone"), now: sim.date(realDay: 367), timeZone: sim.timeZone)
+        sim.views["phone"]!.append(restoration)
+        XCTAssertTrue(sim.state("phone").restorationCompleted)
+
+        let present = sim.present("phone", realDay: 367)
+        XCTAssertEqual(present.ending, .special)
+        let reveal = try sim.factories["phone"]!.revealEnding(present: present, state: sim.state("phone"),
+                                                               now: sim.date(realDay: 367), timeZone: sim.timeZone)
+        sim.views["phone"]!.append(reveal)
+        XCTAssertEqual(sim.state("phone").revealedEnding?.ending, .special)
+        XCTAssertEqual(sim.state("phone").integrityErrors, [])
+    }
+}
