@@ -209,7 +209,10 @@ final class ScreenshotTests: XCTestCase {
                         // 1. Anything in, or under, the system's navigation bar, tab bar,
                         //    sidebar or search field: those are UIKit's, and scrolled
                         //    content moves clear of them.
-                        let underBar = bars.contains { $0.intersects(frame) }
+                        // iOS fades content for a short distance beyond a bar's edge (the
+                        // scroll edge effect), so for contrast that margin counts too.
+                        let margin: CGFloat = issue.auditType == .contrast ? 40 : 0
+                        let underBar = bars.contains { $0.insetBy(dx: 0, dy: -margin).intersects(frame) }
                         // 2b. Dynamic Type: the audit's check flags standard SwiftUI text
                         //     styles on iPad. Scaling is measured directly instead, in
                         //     testTextScalesWithDynamicType, which must pass.

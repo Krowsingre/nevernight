@@ -125,6 +125,9 @@ struct EntryEditorView: View {
         .nightBackground()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // Writing takes the whole screen: the tabs step aside, as in the
+        // Design III prototype's editor.
+        .toolbar(.hidden, for: .tabBar)
         .toolbar { toolbar }
         .onAppear(perform: loadOnce)
         .onChange(of: blocks) { _, _ in blocksChanged() }

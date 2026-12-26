@@ -55,3 +55,7 @@ From run 51854438536 (commit `6be3236`):
 - **Fixed:** two kinds of small text on parchment measured below 4.5:1, the card's category tag and the editor's save status. They are now darker: tags are #5E3F14, 8.35:1, and secondary text is #574C3C, 7.33:1.
 - **Fixed:** the date tag was still flagged as possibly clipped at large text sizes. Tags no longer use extra letter spacing, and they wrap freely.
 - **Fixed:** on iPad the audit test timed out while finding a tab, before the audit ran. Tab lookup now uses a cheaper query.
+
+From run 51868338493 (commit `8be1b24`), iPhone passed 49 of 50 tests (iPad got no runner):
+- **The date tag clipping is resolved.**
+- **The two contrast findings in the editor remained after darkening the text to 8.35:1 and 7.33:1.** So the cause wasn't the colours. Both elements sat in iOS's scroll edge effect, the fade the system applies to content just below the navigation bar and just above the tab bar. The editor now hides the tab bar, as the Design III prototype does. For contrast only, the audit's system-bar justification now includes a 40-point margin around the bars.
