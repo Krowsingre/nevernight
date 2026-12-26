@@ -218,6 +218,7 @@ struct EntryEditorView: View {
                 .padding(.vertical, Theme.Space.l)
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(NoTopEdgeFade())
             .onChange(of: blocks.count) { old, new in
                 if new > old, let last = blocks.last {
                     withAnimation { proxy.scrollTo(last.id, anchor: .center) }
@@ -676,5 +677,19 @@ struct DrawingImage: View {
             image = drawing.image(from: bounds, scale: 2)
         }
         return image
+    }
+}
+
+
+/// iOS 26 fades scrolled content under the navigation bar. In the editor that fade
+/// dimmed the card's small label well below the bar (the audit flagged it at y125
+/// on iPhone SE). The editor's bar has its own material, so the fade is not needed.
+private struct NoTopEdgeFade: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
+        }
     }
 }
