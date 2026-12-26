@@ -1,7 +1,16 @@
-# Builds the Debug configuration for iPhone and iPad simulators and runs the app
-# (one device per job; jobs that get no macOS runner are cancelled by GitHub,
-# so a cancelled run is restarted with a new push)
-# and UI tests. No signing (plan §2.4).
+# Builds the Debug configuration for iPhone and iPad simulators and runs the
+# unit and UI tests, one device per job, plus a Production build with the
+# source guard. No signing (plan §2.4).
+#
+# Duplicate runs are avoided (docs/CI.md):
+# - Pull requests from this repository are already tested by their branch
+#   pushes, so only pull requests from forks run here.
+# - A device job is skipped when an earlier run in the last 7 days passed that
+#   device on a commit with the identical Git tree (Tools/ci/prior_pass.py).
+#   A merge that changes anything has a new tree and runs in full. A manual run
+#   with "full" set always runs everything.
+# - A run that GitHub cancels for lack of a macOS runner is restarted with
+#   "Re-run failed jobs", never with a new commit.
 name: app-build
 
 on:
@@ -11,6 +20,15 @@ on:
       - "**/*.md"
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Run every device even if these contents already passed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
 
 # A newer push to the same branch supersedes an older build (saves macOS minutes).
 concurrency:
@@ -23,8 +41,13 @@ env:
 
 jobs:
   checks:
+    # Same-repository pull requests reuse their branch's push run.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      reuse_iphone: ${{ steps.prior.outputs.reuse_iphone }}
+      reuse_ipad: ${{ steps.prior.outputs.reuse_ipad }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,72 +59,57 @@ jobs:
         run: python Tools/ci/check_entitlements.py
       - name: Production source guard (RG-16)
         run: python Tools/ci/production_guard.py --report
+      - name: Look for an earlier pass of these exact contents
+        id: prior
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FULL: ${{ github.event_name == 'pull_request' || inputs.full == true }}
+        run: |
+          if [ "$FULL" = "true" ]; then
+            echo "Full run requested (or a fork pull request): every device runs."
+            { echo reuse_iphone=false; echo reuse_ipad=false; } >> "$GITHUB_OUTPUT"
+          else
+            TREE=$(git rev-parse 'HEAD^{tree}') python Tools/ci/prior_pass.py plan
+          fi
 
-  build-and-test:
+  build-and-test-iphone:
+    name: build-and-test (iPhone)
     needs: checks
+    if: ${{ needs.checks.outputs.reuse_iphone != 'true' }}
     runs-on: macos-15
-    # One device per job: shorter jobs, and a result for each device even if
-    # the other fails. They run one after the other because GitHub's free
-    # macOS runners are scarce.
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        device: [iPhone, iPad]
-    name: build-and-test (${{ matrix.device }})
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: ./.github/actions/device-test
         with:
+          device: iPhone
           xcode-version: ${{ env.XCODE_VERSION }}
-      - name: Install XcodeGen
-        run: |
-          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - name: Tool versions
-        run: |
-          xcodebuild -version
-          xcodegen --version
-          swift --version
-      - name: Generate project
-        run: xcodegen generate
-      - name: Build and test on the ${{ matrix.device }} simulator
-        run: |
-          set -o pipefail
-          eval "$(python3 Tools/ci/pick_simulators.py)"
-          if [ "${{ matrix.device }}" = "iPad" ]; then SIM="$IPAD_SIM"; else SIM="$IPHONE_SIM"; fi
-          xcodebuild test \
-            -project Everlight.xcodeproj \
-            -scheme Everlight \
-            -configuration Debug \
-            -destination "id=$SIM" \
-            -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            EVERLIGHT_CLOUDKIT_ENABLED=NO \
-            EVERLIGHT_XCODEGEN_VERSION="$XCODEGEN_VERSION"
-      - name: Test summary
-        if: always()
-        run: |
-          if [ -d "$RUNNER_TEMP/Tests.xcresult" ]; then
-            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Tests.xcresult" || true
-            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/Tests.xcresult" || true
-          fi
-      - name: Review screenshots (base64 JPEG in the log)
-        if: always()
-        run: |
-          if [ -d "$RUNNER_TEMP/Tests.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Tests.xcresult" --output-path "$RUNNER_TEMP/shots" || true
-            if [ -f "$RUNNER_TEMP/shots/manifest.json" ]; then
-              python3 Tools/ci/print_screenshots.py "$RUNNER_TEMP/shots"
-            fi
-          fi
+          xcodegen-version: ${{ env.XCODEGEN_VERSION }}
+      - if: always()
+        uses: ./.github/actions/device-report
+
+  build-and-test-ipad:
+    name: build-and-test (iPad)
+    # After the iPhone job, not alongside it: GitHub's free macOS runners are
+    # scarce. Runs whether the iPhone job passed, failed or was reused.
+    needs: [checks, build-and-test-iphone]
+    if: ${{ always() && needs.checks.result == 'success' && needs.checks.outputs.reuse_ipad != 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/device-test
+        with:
+          device: iPad
+          xcode-version: ${{ env.XCODE_VERSION }}
+          xcodegen-version: ${{ env.XCODEGEN_VERSION }}
+      - if: always()
+        uses: ./.github/actions/device-report
 
   production-guard:
     # One macOS job at a time: GitHub's free macOS runners are scarce, and two
     # jobs at once have left the test job waiting until it was cancelled.
-    needs: [checks, build-and-test]
+    needs: [checks, build-and-test-iphone, build-and-test-ipad]
     if: ${{ always() && needs.checks.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 45

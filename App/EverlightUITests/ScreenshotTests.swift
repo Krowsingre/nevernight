@@ -195,7 +195,11 @@ final class ScreenshotTests: XCTestCase {
             let bars = (app.navigationBars.allElementsBoundByIndex + app.tabBars.allElementsBoundByIndex
                         + app.searchFields.allElementsBoundByIndex).map(\.frame)
             for attempt in 1...2 {
+                let started = Date()
                 do {
+                    defer {
+                        report.append(String(format: "timing     %@: attempt %d took %.1fs", screen, attempt, Date().timeIntervalSince(started)))
+                    }
                     try app.performAccessibilityAudit(for: types) { issue in
                         let label = issue.element?.label ?? ""
                         let identifier = issue.element?.identifier ?? ""
@@ -236,6 +240,20 @@ final class ScreenshotTests: XCTestCase {
                     if attempt == 2 {
                         report.append("UNJUSTIFIED \(screen): audit did not complete (\(error.localizedDescription))")
                         unjustified.append("\(screen): audit did not complete")
+                        // Diagnosis only: time each audit type on its own to find the
+                        // slow one. The screen still fails; these results are not counted.
+                        let each: [(String, XCUIAccessibilityAuditType)] = [
+                            ("contrast", .contrast), ("textClipped", .textClipped), ("hitRegion", .hitRegion),
+                            ("elementDescription", .sufficientElementDescription), ("trait", .trait),
+                            ("elementDetection", .elementDetection), ("dynamicType", .dynamicType),
+                            ("parentChild", .parentChild)]
+                        for (name, type) in each where types.contains(type) {
+                            let t0 = Date()
+                            let outcome: String
+                            do { try app.performAccessibilityAudit(for: type) { _ in true }; outcome = "completed" }
+                            catch { outcome = "did not complete" }
+                            report.append(String(format: "diagnosis  %@: %@ alone %@ in %.1fs", screen, name, outcome, Date().timeIntervalSince(t0)))
+                        }
                     }
                 }
             }

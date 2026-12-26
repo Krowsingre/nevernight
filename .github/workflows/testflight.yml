@@ -1,5 +1,6 @@
 # Signed Internal Beta archive, uploaded to TestFlight, then confirmed with the
-# App Store Connect API (plan §2.2, §2.4). Runs only on request or a beta/* tag.
+# App Store Connect API (plan §2.2, §2.4). Runs only on request or a beta/* tag,
+# never from routine CI, and only for contents that passed app-build on both devices.
 #
 # Needs: secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (base64 of the .p8 key)
 # and variable APPLE_TEAM_ID.
@@ -25,8 +26,25 @@ env:
   XCODE_VERSION: "26.3"
   BUNDLE_ID: com.krowsingre.everlight
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
+  # Only contents that passed app-build on both iPhone and iPad are uploaded.
+  # This runs on Linux first, so an untested commit never takes a macOS runner.
+  tested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Both devices passed for these exact contents
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: TREE=$(git rev-parse 'HEAD^{tree}') python3 Tools/ci/prior_pass.py require
+
   upload:
+    needs: tested
     runs-on: macos-15
     timeout-minutes: 90
     steps:
