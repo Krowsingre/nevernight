@@ -1,0 +1,21 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-12-25T05:30:00Z"},
+  "title": "Everlight app mockups",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 390, "h": 844, "title": "Today (iPhone)"},
+    "Journal.dc.html": {"x": 470, "y": 0, "w": 390, "h": 844, "title": "Journal (iPhone)"},
+    "Calendar.dc.html": {"x": 940, "y": 0, "w": 390, "h": 844, "title": "Calendar (iPhone)"},
+    "Rewind.dc.html": {"x": 1410, "y": 0, "w": 390, "h": 844, "title": "Rewind Time (iPhone)"},
+    "Restoration.dc.html": {"x": 1880, "y": 0, "w": 390, "h": 844, "title": "Restoration (iPhone)"},
+    "Editor.dc.html": {"x": 0, "y": 964, "w": 1194, "h": 834, "title": "Writing an entry (iPad)"}
+  },
+  "order": ["Main.dc.html", "Journal.dc.html", "Calendar.dc.html", "Rewind.dc.html", "Restoration.dc.html", "Editor.dc.html"],
+  "notes": {
+    "flows": {"x": 0, "y": -300, "text": "The Chronicles of Everlight: screen mockups", "kind": "title1", "maxW": 2270},
+    "about": {"x": 1274, "y": 964, "w": 420, "text": "Bracketed text is a placeholder for the author's writing. Month names, card art and story wording are not decided yet. Layouts follow the requirements: one card a night, journal with card beside each entry, Rewind Time, 12-piece restoration.", "fill": "orange"}
+  },
+  "designSystems": []
+}

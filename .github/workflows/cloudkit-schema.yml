@@ -1,0 +1,74 @@
+# Imports the candidate CloudKit schema into a container's DEVELOPMENT
+# environment and checks the round trip (plan §2.4, RG-17).
+# This workflow never deploys to a production environment; that is done by hand
+# in the CloudKit Console (SYNC_SPEC §2).
+#
+# Needs: secret CK_MANAGEMENT_TOKEN (a CloudKit management token created in the
+# CloudKit Console) and variable APPLE_TEAM_ID.
+name: cloudkit-schema
+
+on:
+  workflow_dispatch:
+    inputs:
+      container:
+        description: "iCloud container"
+        type: choice
+        default: iCloud.com.krowsingre.everlight.staging
+        options:
+          - iCloud.com.krowsingre.everlight.staging
+          - iCloud.com.krowsingre.everlight
+
+env:
+  XCODE_VERSION: "26.3"
+  SCHEMA_FILE: CloudKit/schema/everlight-candidate.ckdb
+
+jobs:
+  import:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+      - name: Check configuration
+        env:
+          TOKEN: ${{ secrets.CK_MANAGEMENT_TOKEN }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$TEAM" ]; then
+            echo "CK_MANAGEMENT_TOKEN secret and APPLE_TEAM_ID variable must be set (PHASE_0_1_CHECKLIST, Apple section)."
+            exit 1
+          fi
+      - name: Save management token
+        env:
+          TOKEN: ${{ secrets.CK_MANAGEMENT_TOKEN }}
+        run: xcrun cktool save-token --type management "$TOKEN"
+      - name: Validate schema
+        run: |
+          xcrun cktool validate-schema \
+            --team-id "${{ vars.APPLE_TEAM_ID }}" \
+            --container-id "${{ inputs.container }}" \
+            --environment development \
+            --file "$SCHEMA_FILE"
+      - name: Import schema into development
+        run: |
+          xcrun cktool import-schema \
+            --team-id "${{ vars.APPLE_TEAM_ID }}" \
+            --container-id "${{ inputs.container }}" \
+            --environment development \
+            --file "$SCHEMA_FILE"
+      - name: Export and compare record types
+        run: |
+          xcrun cktool export-schema \
+            --team-id "${{ vars.APPLE_TEAM_ID }}" \
+            --container-id "${{ inputs.container }}" \
+            --environment development \
+            --output-file "$RUNNER_TEMP/exported.ckdb"
+          expected=$(grep -o 'RECORD TYPE [A-Za-z]*' "$SCHEMA_FILE" | sort)
+          actual=$(grep -o 'RECORD TYPE [A-Za-z]*' "$RUNNER_TEMP/exported.ckdb" | sort)
+          echo "Expected: $expected"
+          echo "Exported: $actual"
+          for type in $(echo "$expected" | awk '{print $3}'); do
+            echo "$actual" | grep -q "RECORD TYPE $type" || { echo "Missing record type: $type"; exit 1; }
+          done

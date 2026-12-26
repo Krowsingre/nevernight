@@ -1,10 +1,10 @@
 # The Chronicles of Everlight: Requirements Draft
 
-Dec 24, 2026 · @embreson
+Dec 24, 2026 · Krowsingre Publishing
 
 ## How to read this
 
-This draft records every game rule decided so far, for review before the app skeleton is built. Each rule here was stated by Sonja or Kenna. Anything not yet decided is listed under **Still open**, and nothing in this draft fills a gap by assumption.
+This draft records every game rule decided so far, for review before the app skeleton is built. Each rule here was stated by the author or the owner. Anything not yet decided is listed under **Still open**, and nothing in this draft fills a gap by assumption.
 
 Where an answer could be read two ways, the draft says which reading it uses and lists it under Still open to confirm.
 
@@ -18,7 +18,7 @@ The Chronicles of Everlight is a year-long Christian fantasy journaling game, de
 
 * **Setting:** an epic Christian fantasy world, in the spirit of Narnia or Middle-earth, with a down-to-earth, slice-of-life story set inside it.
 * **Devices:** iPhone and iPad to start.
-* **Writing:** Sonja writes the prompts, events, leads and endings.
+* **Writing:** the author writes the prompts, events, leads and endings.
 
 ## The year
 
@@ -26,10 +26,10 @@ The year begins on the day the player starts and runs for 366 days of the game�
 
 **Two clocks**
 
-- **World calendar:** internal to the story. Its date moves forward every real day, whether or not the player plays. The calendar view combines a Stardew Valley style calendar with app-style day counting.
+- **World calendar:** internal to the story. Its date moves forward every real day, whether or not the player plays. Only Rewind Time moves it back. The calendar view combines a Stardew Valley style calendar with app-style day counting.
 - **Play counter:** counts the days the player has actually played.
 
-**Seasons** belong to the story’s world. They match the real seasons only if the player starts on January 1 and never skips a day.
+**Seasons** follow the fictional game calendar. Missing a day does not delay them, because the world calendar keeps moving. Using Rewind Time shifts the game calendar relative to the real one. A 366-day game year also drifts one day against a 365-day real year, so the game's seasons only roughly match the real ones.
 
 **Missed and make-up days**
 
@@ -137,7 +137,7 @@ The game has five endings. Two things decide which one the player reaches: wheth
 
 ## Content to be written
 
-The rules above set how much writing the year needs. Sonja writes the prompts, events, leads and endings. Who creates the illustrations is not decided.
+The rules above set how much writing the year needs. The author writes the prompts, events, leads and endings. Who creates the illustrations is not decided.
 
 | Content | Amount |
 | --- | --- |

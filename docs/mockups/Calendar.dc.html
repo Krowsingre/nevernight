@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calendar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600&amp;family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#E9C77B}a:hover{color:#F6DDA0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #12182E; font-family: Inter, system-ui, sans-serif; color: #EDE6D6; display: flex; flex-direction: column">
+  <div style="padding: 56px 24px 8px; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #B9B2A3">Season of [Season name] · Played 44 days</div>
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-family: Lora, serif; font-weight: 600; font-size: 28px; color: #F3EBDA">[Month name]</h1>
+      <div style="display: flex; gap: 8px">
+        <button type="button" aria-label="Previous month" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #3A4466; background: transparent; color: #EDE6D6; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" aria-label="Next month" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #3A4466; background: transparent; color: #EDE6D6; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <div style="padding: 12px 20px 0">
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+      <sc-for list="{{days}}" as="d" hint-placeholder-count="35">
+        <div style="box-sizing: border-box; {{d.style}}">
+          <span>{{d.label}}</span>
+          <span style="line-height: 1; {{d.markStyle}}">{{d.mark}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="padding: 18px 24px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; font-size: 13px; color: #C9C2B2">
+    <div style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #E9C77B"></span>Written</div>
+    <div style="display: flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 4px; border: 1.5px dashed #8E8A9E"></span>Missed</div>
+    <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; color: #9FC4F0">E</span>Event (every 2 weeks)</div>
+    <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; color: #F0B37E">L</span>Lead (monthly)</div>
+  </div>
+
+  <div style="flex: 1; padding: 18px 24px 0; display: flex; flex-direction: column; gap: 12px">
+    <div style="padding: 16px; border-radius: 14px; background: #1B2340; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 15px; line-height: 1.4">You missed <strong>2 days</strong> this season. You can make up any day, or use Rewind Time to go back.</div>
+      <div style="display: flex; gap: 10px">
+        <a href="Journal.dc.html" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #3A4466; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; text-decoration: none; color: #EDE6D6">Make up a day</a>
+        <a href="Rewind.dc.html" style="flex: 1; height: 44px; border-radius: 12px; background: #E9C77B; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; text-decoration: none; color: #1A1E30">Rewind Time</a>
+      </div>
+      <div style="font-size: 12px; color: #B9B2A3">4 of 6 rewinds left</div>
+    </div>
+  </div>
+
+  <nav style="height: 84px; border-top: 1px solid #262F52; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 10px; box-sizing: border-box">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #9A9484; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="8" y="5" width="8" height="12" rx="2"/><path d="M10 5V3h4v2M12 19v2M9 21h6"/></svg>Today</a>
+    <a href="Journal.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #9A9484; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>Journal</a>
+    <a href="Calendar.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #E9C77B; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Calendar</a>
+    <a href="Restoration.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #9A9484; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><path d="M13 16.5h7M16.5 13v7"/></svg>Restoration</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var today = 16, missed = [9, 13], events = [6, 20], leads = [25];
+    var base = 'height: 50px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 15px; box-sizing: border-box;';
+    var days = [];
+    for (var n = 1; n <= 35; n++) {
+      if (n > 30) { days.push({ label: '', mark: '', style: base, markStyle: 'display:none' }); continue; }
+      var style = base, mark = '', markStyle = 'font-size: 10px; font-weight: 700; line-height: 1;';
+      if (n < today && missed.indexOf(n) < 0) style += 'background: #2A3254; color: #F3EBDA;';
+      if (missed.indexOf(n) >= 0) style += 'border: 1.5px dashed #8E8A9E; color: #B9B2A3;';
+      if (n === today) style += 'border: 2px solid #E9C77B; color: #E9C77B; font-weight: 600;';
+      if (n > today) style += 'color: #8E8A9E;';
+      if (events.indexOf(n) >= 0) { mark = 'E'; markStyle += 'color: #9FC4F0;'; }
+      else if (leads.indexOf(n) >= 0) { mark = 'L'; markStyle += 'color: #F0B37E;'; }
+      else if (n < today && missed.indexOf(n) < 0) { mark = '•'; markStyle += 'color: #E9C77B;'; }
+      days.push({ label: String(n), mark: mark, style: style, markStyle: markStyle });
+    }
+    return { days: days };
+  }
+}
+</script>
+</body>
+</html>

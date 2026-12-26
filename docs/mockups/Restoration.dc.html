@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Restoration</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&amp;family=Inter:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#E9C77B}a:hover{color:#F6DDA0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #12182E; font-family: Inter, system-ui, sans-serif; color: #EDE6D6; display: flex; flex-direction: column">
+  <div style="padding: 56px 24px 12px; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #B9B2A3">2 of 12 leads found</div>
+    <h1 style="margin: 0; font-family: Lora, serif; font-weight: 600; font-size: 28px; color: #F3EBDA">The restoration</h1>
+  </div>
+
+  <div style="padding: 8px 24px 0">
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: #0B1020" role="img" aria-label="Restoration picture: 2 of 12 pieces restored">
+      <sc-for list="{{pieces}}" as="p" hint-placeholder-count="12">
+        <div style="aspect-ratio: 1; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; {{p.style}}">{{p.label}}</div>
+      </sc-for>
+    </div>
+    <div style="margin-top: 8px; font-size: 12px; color: #B9B2A3">Each lead you uncover restores one piece of [what was lost].</div>
+  </div>
+
+  <div style="flex: 1; padding: 18px 24px 0; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #B9B2A3">The history so far</div>
+    <div style="padding: 14px; border-radius: 14px; background: #F3EBDA; color: #2A2418; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; color: #8A6A2E; font-weight: 600">Lead 1 · told by a villager</div>
+      <div style="font-family: Lora, serif; font-size: 16px; line-height: 1.35">[First piece of the place's history, written by the author]</div>
+    </div>
+    <div style="padding: 14px; border-radius: 14px; background: #F3EBDA; color: #2A2418; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 12px; color: #8A6A2E; font-weight: 600">Lead 2 · found in a letter</div>
+      <div style="font-family: Lora, serif; font-size: 16px; line-height: 1.35">[Second piece of the history]</div>
+    </div>
+    <div style="padding: 14px; border-radius: 14px; border: 1.5px dashed #3A4466; display: flex; justify-content: space-between; align-items: center">
+      <span style="font-size: 15px">Lead 3</span>
+      <span style="font-size: 13px; color: #B9B2A3">arrives in 9 days</span>
+    </div>
+  </div>
+
+  <nav style="height: 84px; border-top: 1px solid #262F52; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 10px; box-sizing: border-box">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #9A9484; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="8" y="5" width="8" height="12" rx="2"/><path d="M10 5V3h4v2M12 19v2M9 21h6"/></svg>Today</a>
+    <a href="Journal.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #9A9484; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>Journal</a>
+    <a href="Calendar.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #9A9484; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Calendar</a>
+    <a href="Restoration.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #E9C77B; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><path d="M13 16.5h7M16.5 13v7"/></svg>Restoration</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var restored = [0, 5];
+    var pieces = [];
+    for (var i = 0; i < 12; i++) {
+      var on = restored.indexOf(i) >= 0;
+      pieces.push({
+        label: on ? '' : String(i + 1),
+        style: on ? 'background: #D9B45E; color: #1A1E30;' : 'background: #1B2340; color: #9AA3C4;'
+      });
+    }
+    return { pieces: pieces };
+  }
+}
+</script>
+</body>
+</html>
