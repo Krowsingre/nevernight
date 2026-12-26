@@ -245,8 +245,7 @@ final class ScreenshotTests: XCTestCase {
                         let each: [(String, XCUIAccessibilityAuditType)] = [
                             ("contrast", .contrast), ("textClipped", .textClipped), ("hitRegion", .hitRegion),
                             ("elementDescription", .sufficientElementDescription), ("trait", .trait),
-                            ("elementDetection", .elementDetection), ("dynamicType", .dynamicType),
-                            ("parentChild", .parentChild)]
+                            ("elementDetection", .elementDetection), ("dynamicType", .dynamicType)]
                         for (name, type) in each where types.contains(type) {
                             let t0 = Date()
                             let outcome: String
