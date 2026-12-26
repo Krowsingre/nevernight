@@ -59,3 +59,5 @@ From run 51854438536 (commit `6be3236`):
 From run 51868338493 (commit `8be1b24`), iPhone passed 49 of 50 tests (iPad got no runner):
 - **The date tag clipping is resolved.**
 - **The two contrast findings in the editor remained after darkening the text to 8.35:1 and 7.33:1.** So the cause wasn't the colours. Both elements sat in iOS's scroll edge effect, the fade the system applies to content just below the navigation bar and just above the tab bar. The editor now hides the tab bar, as the Design III prototype does. For contrast only, the audit's system-bar justification now includes a 40-point margin around the bars.
+
+From run 51875242925 (commit `6c0a960`): **iPad passed all 51 tests, with no unjustified audit findings.** iPhone passed 49 of 50, with one finding left: the card's small label in the iPhone editor, still flagged at 8.35:1. The same card passes on Today and on iPad. The only difference on iPhone is that the editor showed the card inside a system disclosure group, whose styling dimmed it. That's now replaced by a plain show/hide header.

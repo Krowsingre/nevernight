@@ -193,13 +193,24 @@ struct EntryEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
                     if !wide && !focusMode {
-                        DisclosureGroup(isExpanded: $showsCard) {
-                            reference.padding(.top, Theme.Space.s)
-                        } label: {
-                            Text("Tonight's card").font(.headline).foregroundStyle(Theme.gold)
-                                .frame(minHeight: Theme.minimumTarget)
+                        // A plain show/hide header rather than a system disclosure group,
+                        // whose styling dimmed the card's small text below 4.5:1.
+                        Button { withAnimation { showsCard.toggle() } } label: {
+                            HStack {
+                                Text("Tonight's card").font(.headline)
+                                Spacer()
+                                Image(systemName: showsCard ? "chevron.up" : "chevron.down").accessibilityHidden(true)
+                            }
+                            .foregroundStyle(Theme.gold)
+                            .frame(minHeight: Theme.minimumTarget)
+                            .contentShape(Rectangle())
                         }
-                        .tint(Theme.gold)
+                        .buttonStyle(.plain)
+                        .accessibilityValue(showsCard ? "Shown" : "Hidden")
+                        .accessibilityIdentifier("toggle_card_compact")
+                        if showsCard {
+                            reference
+                        }
                     }
                     sheet
                     actions
